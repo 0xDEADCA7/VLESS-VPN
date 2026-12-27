@@ -44,7 +44,7 @@ async function probeServer(server) {
     if (reply.country) values.country = reply.country;
     await patchServer(server.id, values);
   } catch (e) {
-    // Посредника закрыли посреди проверки: прежний результат ещё годится.
+    // Приложение закрыли посреди проверки: прежний результат ещё годится.
     if (e.info?.key !== "host_gone") await patchServer(server.id, { ms: null, error: describe(e), checked: Date.now() });
   } finally {
     checking.delete(server.id);

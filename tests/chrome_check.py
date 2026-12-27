@@ -56,7 +56,7 @@ IDLE = "new Promise(r => { const t = setInterval(() => { if (!document.getElemen
 proc = None
 try:
     proc, new_tab, worker = launch(sys.argv[1], profile, RULES_DNS, "ru")
-    # Установленный в системе посредник в этой проверке не нужен.
+    # Установленное в системе приложение в этой проверке не нужно.
     background = worker()
     background.js("ask = async () => ({ ok: true, ms: 84, country: 'NL' })")
     time.sleep(1)
@@ -126,7 +126,7 @@ try:
     except Exception: pass
     proc.wait(15)
     proc, new_tab, worker = launch(sys.argv[1], profile, RULES_DNS, "en-US")
-    # Установленный в системе посредник в этой проверке не нужен.
+    # Установленное в системе приложение в этой проверке не нужно.
     background = worker()
     background.js("ask = async () => ({ ok: true, ms: 84, country: 'NL' })")
     time.sleep(1)

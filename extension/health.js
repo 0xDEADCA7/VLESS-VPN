@@ -20,7 +20,7 @@ async function checkHealth() {
 }
 
 chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name === "health") checkHealth().catch(() => {}); // посредник пропал: об этом сообщит он сам
+  if (alarm.name === "health") checkHealth().catch(() => {}); // приложение пропало: об этом сообщит background.js
 });
 chrome.alarms.get("health").then((alarm) => {
   if (!alarm) chrome.alarms.create("health", { periodInMinutes: 1 });

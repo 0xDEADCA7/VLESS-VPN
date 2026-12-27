@@ -1,5 +1,7 @@
-# Собранные установщики
+# Результаты сборки
 dist/
+build/
+app/target/
 
 # Python
 __pycache__/

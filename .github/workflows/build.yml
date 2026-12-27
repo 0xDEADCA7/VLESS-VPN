@@ -1,0 +1,70 @@
+# Каждое изменение собирается и проверяется в Windows и Linux.
+# Метка vX.Y.Z дополнительно выпускает новую версию, её и скачивает расширение.
+name: Сборка
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Подготовить Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update && sudo apt-get install -y musl-tools
+          rustup target add "$(uname -m)-unknown-linux-musl"
+      - name: Собрать
+        run: python build.py
+      - name: Проверить разбор ссылок
+        run: cargo test --release --locked
+        working-directory: app
+      - name: Проверить приложение
+        run: python tests/app_check.py
+      - name: Проверить установщик для Linux
+        if: runner.os == 'Linux'
+        run: python tests/linux_check.py dist/vless-vpn-linux-*.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.os }}
+          path: dist
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: parts
+      - name: Выпустить версию
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/.*"version": "\(.*\)".*/\1/p' extension/manifest.json)
+          test "v$version" = "$GITHUB_REF_NAME"
+          mkdir dist
+          find parts -type f ! -name SHA256SUMS.txt -exec cp {} dist/ \;
+          cd dist
+          sha256sum * > ../SHA256SUMS.txt && mv ../SHA256SUMS.txt .
+          gh release create "$GITHUB_REF_NAME" --title "VLESS VPN $version" --generate-notes -- *

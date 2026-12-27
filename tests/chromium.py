@@ -3,7 +3,7 @@ import base64, json, os, socket, struct, subprocess, sys, time, urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-EXT = (ROOT / "host/extension_id.txt").read_text().strip()
+EXT = (ROOT / "extension_id.txt").read_text().strip()
 POPUP = f"chrome-extension://{EXT}/popup.html"
 failed = []
 

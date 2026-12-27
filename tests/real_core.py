@@ -1,11 +1,13 @@
 """Проверка с настоящим Xray: python tests/real_core.py путь/к/xray
 
 Для каждого протокола поднимает на 127.0.0.1 свой сервер и проходит весь путь:
-посредник -> Xray-клиент -> Xray-сервер -> интернет. С неверным паролем путь должен быть закрыт.
+приложение -> Xray-клиент -> Xray-сервер -> интернет. С неверным паролем путь должен быть закрыт.
 """
 import base64, hashlib, json, os, shutil, socket, ssl, struct, subprocess, sys, tempfile, time, urllib.error, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+
+from helper import helper, show
 
 ROOT = Path(__file__).resolve().parents[1]
 XRAY = str(Path(sys.argv[1]).resolve())
@@ -59,10 +61,7 @@ def case(name, inbound, link, wrong):
     }
     env = dict(os.environ, VLESS_EXT_CORE=json.dumps([XRAY, "run", "-config", "stdin:"]))
     log = tempfile.TemporaryFile()
-    # Своя копия посредника: у параллельных проверок не пересекаются журналы.
     work = Path(tempfile.mkdtemp())
-    for f in ("host.py", "links.py"):
-        shutil.copy2(ROOT / "host" / f, work / f)
     server = subprocess.Popen([XRAY, "run", "-config", "stdin:"],
                               stdin=subprocess.PIPE, stdout=log, stderr=log)
     server.stdin.write(json.dumps(config).encode())
@@ -77,7 +76,7 @@ def case(name, inbound, link, wrong):
         if not ready or server.poll() is not None:
             log.seek(0)
             raise RuntimeError("сервер не запустился: " + log.read().decode("utf-8", "replace")[-500:])
-        host = subprocess.Popen([sys.executable, "-B", "-u", str(work / "host.py")],
+        host = subprocess.Popen(helper(work),
                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env)
 
         def ask(**msg):
@@ -115,7 +114,7 @@ def case(name, inbound, link, wrong):
 
         host.kill()
         if not wait_for(started["port"], False):
-            problems.append("Xray остался работать после гибели посредника")
+            problems.append("Xray остался работать после гибели приложения")
         if not problems:
             print(f"ok   {name}, {result['ms']} мс, повторно {again['ms']} мс")
     except Exception as e:
@@ -204,10 +203,9 @@ cases = [
 
 def bypass():
     """Режим «Без сервера»: начало соединения должно уйти мелкими кусками."""
-    sys.path.insert(0, str(ROOT / "host"))
-    from links import BYPASS, build_config, parse_link
     port, pieces = free_port(), []
-    config = build_config(parse_link(BYPASS), port, "u", "p")
+    config = show("bypass://tls")["config"]
+    config["inbounds"][0].update(port=port, settings={"accounts": [{"user": "u", "pass": "p"}]})
     # Приёмник стоит на этом же компьютере, туда Xray обычно не пускает.
     config["outbounds"][0]["settings"] = {"firewall": [{"action": "allow", "ip": ["127.0.0.1/32"]}]}
     core = subprocess.Popen([XRAY, "run", "-config", "stdin:"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)

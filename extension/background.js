@@ -2,9 +2,9 @@ const HOST = "com.vless_ext.host";
 const LOCAL = ["<local>", "localhost", "127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"];
 
 importScripts("guards/zones.js", "link.js", "servers.js", "blocker.js", "guard.js", "stats.js",
-  "i18n.js", "notices.js", "notify.js", "health.js"); // используют функции этого файла
+  "i18n.js", "notices.js", "notify.js", "health.js", "updates.js"); // используют функции этого файла
 
-let port = null;        // соединение с посредником
+let port = null;        // соединение с приложением
 let session = null;     // { port, user, password, name }
 let pending = null;     // идущее подключение
 let cancelled = false;  // его прервал пользователь
@@ -16,7 +16,7 @@ const tried = new Set();
 function fail(key, args) {
   return Object.assign(new Error(key), { info: { key, args } });
 }
-// Сервер не ответил; посредник может назвать вероятную причину.
+// Сервер не ответил; приложение может назвать вероятную причину.
 const noAnswer = (reply) => fail(reply.code ?? "no_answer", { error: reply.error });
 const answered = (reply, ms) =>
   ({ key: reply.bypass ? "answered_bypass" : reply.insecure ? "answered_insecure" : "answered", args: { ms } });
@@ -61,11 +61,11 @@ function forgetHost(reason) {
 }
 
 function closeHost() {
-  port?.disconnect(); // посредник увидит конец ввода и остановит Xray
+  port?.disconnect(); // приложение увидит конец ввода и остановит Xray
   forgetHost(fail("host_gone"));
 }
 
-// После проверки серверов посредник не нужен, если VPN выключен.
+// После проверки серверов приложение не нужно, если VPN выключен.
 async function closeHostIfIdle() {
   const { enabled } = await chrome.storage.local.get("enabled");
   if (!enabled && !pending && !waiting.size) closeHost();

@@ -264,7 +264,7 @@ label[for=link] { font-size: 16px; font-weight: 600; }
 .tiles label:nth-child(2) i { background: #fff; }
 .tiles label:nth-child(3) i { background: #171a24; }
 .tiles label:nth-child(4) i { background: repeating-linear-gradient(#7dff9b 0 2px, transparent 2px 8px) 8px 8px / 55% 20px no-repeat #050a06; }
-#test-notice { margin: 8px 0 0 -12px; color: var(--accent); }
+#test-notice, #check-updates { margin: 8px 0 0 -12px; color: var(--accent); }
 
 #bypass-first { margin-top: 8px; color: var(--accent); }
 #bypass-box { margin-top: 20px; }

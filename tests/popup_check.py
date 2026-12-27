@@ -6,6 +6,7 @@ import json, shutil, sys, tempfile, time
 from pathlib import Path
 
 from chromium import POPUP, check, failed, launch
+from helper import show
 
 SHOTS = Path(sys.argv[2]) if len(sys.argv) > 2 else None
 SERVER = "vless://11111111-2222-3333-4444-555555555555@{0}.example.com:443?security=reality#{1}"
@@ -49,22 +50,20 @@ try:
     click = lambda i: popup.js(f"document.getElementById('{i}').click()")
     text = lambda i: popup.js(f"document.getElementById('{i}').textContent")
 
-    # Окно и посредник разбирают ссылки отдельно, ответы должны совпадать.
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "host"))
-    from links import AppError, split_link, parse_link
+    # Окно и приложение разбирают ссылки отдельно, ответы должны совпадать.
     def host_view(link):
-        try:
-            parse_link(link); s = split_link(link)
-        except AppError:
+        s = show(link)
+        if "error" in s:
             return None
-        return [s["name"], f"[{s['host']}]:{s['port']}" if ":" in s["host"] else f"{s['host']}:{s['port']}"]
+        to = s["config"]["outbounds"][0]["settings"]
+        return [s["name"], f"[{to['address']}]:{to['port']}" if ":" in to["address"] else f"{to['address']}:{to['port']}"]
     U = "11111111-2222-3333-4444-555555555555"
     SAMPLES = [f"vless://{U}@H.example:443?type=ws&path=/@x?y#a@b%20c", f"vless://{U}@[2001:db8::1]:1", f"vless://{U}@h", "vless://h:1", f"vless://{U}@h:70000", f"VLESS://{U}@h:1#%zz",
                "trojan://p@h:443", "trojan://a@b@h:443/?x=1#n", "trojan://h:443", "ss://YWVzLTI1Ni1nY206cA@h:1/?a=b", "ss://YWVzLTI1Ni1nY206cEBoOjE=#n", "ss://zzz", "hy2://p@h", "hysteria2://u:p@h:443,2000-3000/?a#n",
                "hysteria2://p@h:x", "socks5://h", "socks://dTpw@h:1", "socks5://u:p@h:1081/", "http://h:80", "http://h", "https://u:p@h:443/", "https://h:443/sub", "https://sub.example/a?b#c", "socks4://h:1", "ерунда", "vless://", "http://:1", "socks5://h:0"]
     window = popup.js(f"{json.dumps(SAMPLES)}.map(parseLink).map(x => x && [x.name, x.address])")
     differ = [(l, w, host_view(l)) for l, w in zip(SAMPLES, window) if w != host_view(l)]
-    check("окно и посредник понимают ссылки одинаково", not differ, differ)
+    check("окно и приложение понимают ссылки одинаково", not differ, differ)
     split = popup.js(r"splitLinks('vless://a@b:1#Мой канал https://t.me/x\nhttp://h:1\r\n\n socks5://h trojan://p@h:1#n n')")
     check("несколько ссылок в тексте", split == ["vless://a@b:1#Мой канал https://t.me/x", "http://h:1", "socks5://h", "trojan://p@h:1#n n"], split)
 

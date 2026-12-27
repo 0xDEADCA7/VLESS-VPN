@@ -7,12 +7,21 @@
 | Часть | Что делает |
 |---|---|
 | `extension/` | Расширение Manifest V3: окно, список серверов, прокси браузера, блокировка, защита от отпечатков |
-| `host/` | Посредник на Python. Браузер запускает его через Native Messaging, а он запускает Xray |
-| Xray | Подключается к серверу. Скачивается при установке, в репозитории его нет |
-| `installer/`, `build.py` | Установщик для Windows с окном и сборка установщиков в один файл |
-| `install.py` | Сама установка: файлы, проверка суммы Xray, регистрация посредника в браузерах |
-| `install-windows.*`, `install-linux.sh` | Меню в терминале поверх `install.py` |
+| `app/` | Приложение на Rust для Windows и Linux. Браузер запускает его через Native Messaging, а оно запускает Xray и ставит обновления |
+| Xray | Подключается к серверу. Скачивается при сборке, в репозитории его нет |
+| `installer/windows/` | Окно установщика, C# и WPF. Собирается компилятором, который есть в самой Windows |
+| `installer/linux/` | Меню установщика в терминале |
+| `build.py` | Сборка всего |
 | `tests/` | Проверки |
+
+Файлы приложения:
+
+| Файл | Что в нём |
+|---|---|
+| `main.rs` | Сообщения от расширения |
+| `links.rs` | Разбор ссылок и конфигурация Xray |
+| `core.rs` | Запуск Xray и проверка сервера |
+| `update.rs`, `http.rs` | Обновление с GitHub |
 
 Главные файлы расширения:
 
@@ -20,46 +29,70 @@
 |---|---|
 | `background.js` | Включение VPN, настройка прокси, пароль |
 | `servers.js`, `link.js` | Список серверов и разбор ссылок для показа |
-| `health.js`, `notify.js` | Проверка связи раз в минуту и уведомления |
+| `health.js`, `notify.js`, `updates.js` | Проверка связи, уведомления, поиск новых версий |
 | `blocker.js`, `stats.js` | Списки блокировки и статистика |
 | `guard.js`, `guards/` | Вкладка «Безопасность» и скрипты, которые работают на страницах |
 | `popup*.js`, `popup.html`, `popup.css`, `theme.js` | Окно |
 | `i18n.js` | Все тексты, русские и английские |
 
-Поле `key` в `manifest.json` это открытый ключ. Он закрепляет ID расширения, по которому
-браузер пускает его к посреднику (`host/extension_id.txt`). Секретом не является.
+Поле `key` в `manifest.json` это открытый ключ. Он закрепляет ID расширения, по которому браузер
+пускает его к приложению (`extension_id.txt`). Секретом не является.
 
-## Сборка установщиков
+Что Xray получит из ссылки, покажет `vless-vpn show "ссылка"`. В ответе есть пароль от сервера,
+не публикуйте его.
 
-    python build.py --xray путь/к/Xray-windows-64.zip
+## Сборка
 
-Готовые файлы появятся в `dist`. `.exe` собирается только в Windows, компилятором, который
-есть в самой системе. Архив Xray берётся с официального GitHub, его сумма сверяется.
-Лицензии: [THIRD_PARTY.md](../THIRD_PARTY.md).
+    python build.py
 
-## Проверка
+Нужны Rust и Python 3.8 или новее. В Linux ещё `musl-tools` и цель для Rust:
 
-Сторонних пакетов не нужно. Всё проверялось в Windows на Python 3.12, в Linux проверки ещё
-не запускались.
+    rustup target add x86_64-unknown-linux-musl
 
-    python tests/test_all.py
-    python tests/test_install.py
+Xray скачивается с официального GitHub и сверяется по сумме. Уже скачанный архив можно указать:
+`--xray путь/к/файлу`. Результат в папке `dist`: установщик, пакет для обновления, архив
+расширения и контрольные суммы.
+
+## Выпуск новой версии
+
+1. Поменяйте версию в `extension/manifest.json` и `app/Cargo.toml`, она должна совпадать.
+   Потом выполните `cargo check` в папке `app`: он обновит `Cargo.lock`.
+2. Отправьте изменения и поставьте метку:
+
+       git tag v0.14.0
+       git push origin main v0.14.0
+
+3. GitHub Actions соберёт и проверит файлы в Windows и Linux и создаст выпуск. После этого
+   расширение у пользователей само найдёт новую версию.
+
+Приложение берёт пакет `update-*.tar.gz` из выпуска и сверяет его с `SHA256SUMS.txt` из того же
+выпуска. Это защищает от повреждённой загрузки, но не от чужого доступа к репозиторию: включите
+на GitHub двухфакторную защиту.
+
+## Проверки
+
+    cd app && cargo test
+    python tests/app_check.py
     python tests/setup_check.py dist/VLESS-VPN-Setup.exe
+    python tests/linux_check.py dist/vless-vpn-linux-x64.sh
     python tests/real_core.py путь/к/xray
-    python tests/popup_check.py путь/к/chromium
-    python tests/chrome_check.py путь/к/chromium
-    python tests/guard_check.py путь/к/chromium
-    python tests/privacy_check.py путь/к/chromium
-    python tests/notice_check.py путь/к/chromium
     python tests/vpn_check.py путь/к/chromium путь/к/xray
-    python tests/update_check.py путь/к/chromium
 
-`popup_check.py` проверяет вид окна, `chrome_check.py` блокировку,
-`guard_check.py` порты, отпечатки и исключения, `privacy_check.py` WebRTC, ссылки,
-cookie и часовой пояс, `notice_check.py` уведомления и темы, `vpn_check.py` весь путь VPN.
-`update_check.py` случай, когда файлы обновили, а расширение нет.
-Все используют временный профиль и не меняют реестр.
-`setup_check.py` проверяет окно установщика: ставит, обновляет и удаляет всё во временной
-папке и временном реестре.
-`real_core.py` поднимает на `127.0.0.1` серверы всех протоколов и нужна перед
-сменой версии Xray в `install.py`: формат его конфигурации меняется.
+И для расширения, каждая с путём к Chromium: `popup_check.py`, `chrome_check.py`,
+`guard_check.py`, `privacy_check.py`, `notice_check.py`, `update_check.py`.
+
+| Проверка | Что проверяет |
+|---|---|
+| `app_check` | Запуск и остановка Xray, обновление приложения |
+| `setup_check`, `linux_check` | Установка, обновление и удаление |
+| `real_core` | Все протоколы с настоящим Xray. Нужна перед сменой его версии |
+| `vpn_check` | Весь путь VPN в браузере |
+| `popup_check` | Вид окна |
+| `chrome_check` | Блокировка |
+| `guard_check` | Порты, отпечатки, исключения |
+| `privacy_check` | WebRTC, ссылки, cookie, часовой пояс |
+| `notice_check` | Уведомления и темы |
+| `update_check` | Предложение обновиться |
+
+Все используют временные папки и профили и не меняют реестр. Проверкам нужна сборка: сначала
+выполните `python build.py`.

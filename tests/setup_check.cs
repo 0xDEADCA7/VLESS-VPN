@@ -69,34 +69,24 @@ static class Check {
         // Чистый компьютер.
         foreach (var x in windows) {
             x.Entries = new List<Entry> {
-                new Entry("python", "Python", new[] { "3.12", "3.13", "3.14" }, new string[0], false),
                 new Entry("xray", "Xray", new[] { installer.XrayVersion }, new string[0], true),
-                new Entry("host", "Посредник и расширение", new[] { installer.OwnVersion }, new string[0], true),
+                new Entry("host", "Приложение и расширение", new[] { installer.OwnVersion }, new string[0], true),
                 new Entry("browser", "Браузер", new[] { "Microsoft Edge 150", "Google Chrome" }, new[] { "Microsoft Edge 150" }, false) };
             x.ShowList();
         }
-        Say("чистый компьютер: отмечено всё, чего нет", State(w) == "python+нет, xray+нет, host+нет, browser-есть", State(w));
+        Say("чистый компьютер: отмечено всё, чего нет", State(w) == "xray+нет, host+нет, browser-есть", State(w));
         Say("удалять нечего, кнопки нет", !Seen(w, "Remove"));
         Shot(w, "setup-clean"); Shot(windows[1], "setup-clean-dark");
-        w.Entries[0].Checked = false;
-        Say("без Python установка не начнётся", w.Missing().StartsWith("Нужен Python"));
-        Wait(w.Install());
-        Shot(w, "setup-no-python");
-        w.Entries[0].Version = "3.99"; w.Entries[0].Checked = true;
-        Wait(w.Install());
-        Say("Python не поставился: одна ошибка, остальное не трогаем", Text(w, "Problem").StartsWith("Python 3.99: не установлен.") && !Text(w, "Problem").Contains("Xray")
-            && !Directory.Exists(Machine.Target), Text(w, "Problem"));
-        Shot(w, "setup-python-failed");
-
         Wait(w.Scan());
-        Say("настоящий поиск: Python найден, остального нет", State(w).StartsWith("python-есть, xray+нет, host+нет"), State(w));
-        if (!w.Entries[0].IsInstalled) return 1;
+        Say("настоящий поиск: ничего не установлено", State(w).StartsWith("xray+нет, host+нет"), State(w));
+        w.Entries[2].Checked = false; // браузер здесь не ставим
         var task = w.Install();
-        Shot(w, "setup-busy");
-        Say("во время установки кнопка выключена, окно не закрыть", Text(w, "Main") == "Подождите…");
+        // Смотрим сразу: установка занимает доли секунды.
+        var waiting = Text(w, "Main") == "Подождите…";
         w.Close();
+        Say("во время установки кнопка выключена, окно не закрыть", waiting && w.IsVisible);
         Wait(task);
-        Say("установлено, показан последний шаг", Seen(w, "LastPage") && Text(w, "Subtitle").StartsWith("Установлено.") && State(w).StartsWith("python-есть, xray-есть, host-есть"), State(w) + " " + Text(w, "Problem"));
+        Say("установлено, показан последний шаг", Seen(w, "LastPage") && Text(w, "Subtitle").StartsWith("Установлено.") && State(w).StartsWith("xray-есть, host-есть"), State(w) + " " + Text(w, "Problem"));
         Say("совет про «Применить» только при обновлении", !Seen(w, "Updated"));
         Shot(w, "setup-last");
         Say("путь ведёт в расширение", File.Exists(Path.Combine(Text(w, "Folder"), "manifest.json")));
@@ -105,12 +95,14 @@ static class Check {
         Say("повторный запуск: всё уже установлено", Text(w, "Subtitle") == "Всё уже установлено" && Seen(w, "Remove") && Seen(w, "Help"), Text(w, "Subtitle"));
         Shot(w, "setup-all");
 
-        File.WriteAllText(Path.Combine(Machine.Target, "version.txt"), "0.10.0");
+        // Прежняя версия работала через Python.
+        File.WriteAllText(Path.Combine(Machine.Target, "version.txt"), "0.12.0");
+        File.WriteAllText(Path.Combine(Machine.Target, "host.bat"), "");
         Wait(w.Scan());
         Say("старая версия: предложено обновление", State(w).Contains("xray-есть, host+нет") && Text(w, "Main") == "Обновить", State(w));
         Shot(w, "setup-update");
         Wait(w.Install());
-        Say("обновлено", Seen(w, "Updated") && Machine.Host() == installer.OwnVersion, Machine.Host());
+        Say("обновлено", !File.Exists(Path.Combine(Machine.Target, "host.bat")) && Seen(w, "Updated") && Machine.Host() == installer.OwnVersion, Machine.Host());
         Shot(w, "setup-updated");
         windows[1].Entries = w.Entries; windows[1].ShowLast(); Shot(windows[1], "setup-last-dark");
 

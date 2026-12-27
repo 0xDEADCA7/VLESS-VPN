@@ -1,5 +1,5 @@
 // Установщик для Windows в одном файле. Собирается через build.py компилятором, который есть в самой Windows.
-// Внутри лежит payload.zip: install.py, посредник, расширение и архив Xray.
+// Внутри лежит payload.zip: приложение, расширение и Xray.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -25,7 +25,7 @@ namespace VlessSetup {
 public class Entry {
     public string Id, Name, Version, State = "";   // State: "", "busy", "done", "failed"
     public List<string> Versions, Installed;
-    public bool Checked, CanRepeat;                // Xray и посредника можно поставить поверх
+    public bool Checked, CanRepeat;                // Xray и приложение можно поставить поверх
 
     public Entry(string id, string name, IEnumerable<string> versions, IEnumerable<string> installed, bool canRepeat) {
         Id = id; Name = name; CanRepeat = canRepeat;
@@ -46,19 +46,20 @@ public static class Machine {
 
     public static string Local { get { return Environment.GetEnvironmentVariable("LOCALAPPDATA"); } }
     public static string Target { get { return Path.Combine(Local, "vless-ext"); } }
-    public static bool IsArm { get {
-        return (Environment.GetEnvironmentVariable("PROCESSOR_ARCHITEW6432") ?? Environment.GetEnvironmentVariable("PROCESSOR_ARCHITECTURE")) == "ARM64";
-    } }
+    public static string App { get { return Path.Combine(Target, "vless-vpn.exe"); } }
+    // Brave читает раздел Chrome.
+    static readonly string[] Makers = { @"Google\Chrome", @"Microsoft\Edge", "Chromium" };
+    public static IEnumerable<string> Keys { get { return Makers.Select(b => @"Software\" + b + @"\NativeMessagingHosts\" + HostName); } }
 
-    public static Result Run(string file, string args, int seconds) {
+    public static Result Run(string file, string args, int seconds, byte[] input = null) {
         var result = new Result();
         var info = new ProcessStartInfo(file, args) {
             UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true,
             StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
         };
-        info.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8";
         try {
             using (var p = Process.Start(info)) {
+                if (input != null) p.StandardInput.BaseStream.Write(input, 0, input.Length);
                 p.StandardInput.Close();
                 var output = p.StandardOutput.ReadToEndAsync();
                 var error = p.StandardError.ReadToEndAsync();
@@ -69,33 +70,6 @@ public static class Machine {
         return result;
     }
 
-    // "3.12" -> путь. Каждый вариант запускаем: заглушка из Microsoft Store тоже называется python.
-    public static Dictionary<string, string> Pythons() {
-        var paths = new List<string>();
-        foreach (var root in new[] { Registry.CurrentUser, Registry.LocalMachine })
-            using (var core = root.OpenSubKey(@"Software\Python\PythonCore"))
-                foreach (var name in core == null ? new string[0] : core.GetSubKeyNames())
-                    using (var key = core.OpenSubKey(name + @"\InstallPath")) {
-                        var dir = key == null ? null : key.GetValue("") as string;
-                        if (!string.IsNullOrEmpty(dir)) paths.Add(dir);
-                    }
-        paths.AddRange((Environment.GetEnvironmentVariable("PATH") ?? "").Split(';'));
-        var own = Path.Combine(Local, @"Programs\Python");
-        if (Directory.Exists(own)) paths.AddRange(Directory.GetDirectories(own, "Python3*"));
-
-        var files = paths.Select(d => d.Trim().Trim('"')).Where(d => d != "" && d.IndexOfAny(Path.GetInvalidPathChars()) < 0)
-            .Select(d => Path.Combine(d, "python.exe")).Distinct(StringComparer.OrdinalIgnoreCase).Where(File.Exists).ToArray();
-        var answers = files.AsParallel().AsOrdered().WithDegreeOfParallelism(4)
-            .Select(f => Run(f, "-c \"import sys; print(sys.version_info[0], sys.version_info[1])\"", 15)).ToArray();
-        var result = new Dictionary<string, string>();
-        for (int i = 0; i < files.Length; i++) {
-            var m = Regex.Match(answers[i].Out, @"^3 (\d+)$");
-            if (answers[i].Code == 0 && m.Success && int.Parse(m.Groups[1].Value) >= 8 && !result.ContainsKey("3." + m.Groups[1].Value))
-                result["3." + m.Groups[1].Value] = files[i];
-        }
-        return result;
-    }
-
     public static string Xray() {
         var exe = Path.Combine(Target, "xray.exe");
         return File.Exists(exe) ? Regex.Match(Run(exe, "version", 15).Out, @"^Xray (\S+)").Groups[1].Value : "";
@@ -103,7 +77,7 @@ public static class Machine {
 
     public static string Host() {
         var file = Path.Combine(Target, "version.txt");
-        using (var key = Registry.CurrentUser.OpenSubKey(@"Software\Google\Chrome\NativeMessagingHosts\" + HostName))
+        using (var key = Registry.CurrentUser.OpenSubKey(Keys.First()))
             return key != null && File.Exists(file) ? File.ReadAllText(file).Trim() : "";
     }
 
@@ -130,50 +104,80 @@ public class Installer : IDisposable {
         Directory.CreateDirectory(Folder);
         using (var data = Assembly.GetExecutingAssembly().GetManifestResourceStream("payload"))
         using (var zip = new ZipArchive(data)) zip.ExtractToDirectory(Folder);
-        OwnVersion = Regex.Match(File.ReadAllText(Path.Combine(Folder, @"extension\manifest.json")), "\"version\": \"([^\"]+)\"").Groups[1].Value;
-        XrayVersion = Regex.Match(File.ReadAllText(Path.Combine(Folder, "install.py")), "VERSION = \"v([^\"]+)\"").Groups[1].Value;
+        OwnVersion = File.ReadAllText(Path.Combine(Folder, "version.txt")).Trim();
+        XrayVersion = File.ReadAllText(Path.Combine(Folder, "xray-version.txt")).Trim();
     }
     public void Dispose() { try { Directory.Delete(Folder, true); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
 
     public List<Entry> Scan() {
-        var pythons = Task.Run(() => Machine.Pythons());
         var xray = Task.Run(() => Machine.Xray());
         var browsers = Machine.Browsers();
-        var offered = new[] { "3.12", "3.13", "3.14" }.Union(pythons.Result.Keys).OrderBy(v => new Version(v));
         return new List<Entry> {
-            new Entry("python", "Python", offered, pythons.Result.Keys, false),
             new Entry("xray", "Xray", new[] { XrayVersion }, new[] { xray.Result }, true),
-            new Entry("host", "Посредник и расширение", new[] { OwnVersion }, new[] { Machine.Host() }, true),
+            new Entry("host", "Приложение и расширение", new[] { OwnVersion }, new[] { Machine.Host() }, true),
             new Entry("browser", "Браузер", browsers.Any(b => b.StartsWith("Google Chrome")) ? browsers : browsers.Concat(new[] { "Google Chrome" }), browsers, false)
         };
     }
 
     // Возвращает "" или понятное объяснение, почему не получилось.
-    public string Install(Entry entry, string pythonVersion) {
-        if (entry.Id == "python") {
-            var error = Winget("Python.Python." + entry.Version, "--scope user");
-            return Machine.Pythons().ContainsKey(entry.Version) ? "" : "Python " + entry.Version + ": " + error + " Скачайте его с python.org и запустите установщик снова.";
-        }
+    public string Install(Entry entry) {
         if (entry.Id == "browser") {
             var error = Winget("Google.Chrome", "");
             return Machine.Browsers().Any(b => b.StartsWith("Google Chrome")) ? "" : "Google Chrome: " + error + " Скачайте его с google.com/chrome.";
         }
-        string python;
-        if (!Machine.Pythons().TryGetValue(pythonVersion, out python)) return entry.Name + ": нужен Python " + pythonVersion + ".";
-        // В установщике лежит Xray для обычных процессоров, для ARM скрипт скачает свой.
-        var zip = Path.Combine(Folder, "xray.zip");
-        var extra = entry.Id == "xray" && !Machine.IsArm && File.Exists(zip) ? " --zip \"" + zip + "\"" : "";
-        return Script(python, "--only " + entry.Id + " --no-open" + extra);
+        try {
+            Directory.CreateDirectory(Machine.Target);
+            return entry.Id == "xray" ? InstallXray() : InstallApp();
+        }
+        catch (IOException e) { return entry.Name + ": " + e.Message; }
+        catch (UnauthorizedAccessException e) { return entry.Name + ": " + e.Message; }
+    }
+
+    string InstallXray() {
+        if (!Replace(Path.Combine(Folder, "xray.exe"), Path.Combine(Machine.Target, "xray.exe"))) return Busy;
+        return Machine.Xray() == XrayVersion ? "" : "Xray не запускается. Возможно, его заблокировал антивирус.";
+    }
+
+    string InstallApp() {
+        if (!Replace(Path.Combine(Folder, "vless-vpn.exe"), Machine.App)) return Busy;
+        var source = Path.Combine(Folder, "extension");
+        foreach (var file in Directory.GetFiles(source, "*", SearchOption.AllDirectories)) {
+            var target = Path.Combine(Machine.Target, "extension" + file.Substring(source.Length));
+            Directory.CreateDirectory(Path.GetDirectoryName(target));
+            File.Copy(file, target, true);
+        }
+        // Браузер находит приложение по этому описанию.
+        var manifest = Path.Combine(Machine.Target, Machine.HostName + ".json");
+        var id = File.ReadAllText(Path.Combine(Folder, "extension_id.txt")).Trim();
+        File.WriteAllText(manifest, "{\n  \"name\": \"" + Machine.HostName + "\",\n  \"description\": \"VLESS VPN\",\n  \"path\": \"" + Machine.App.Replace(@"\", @"\\")
+            + "\",\n  \"type\": \"stdio\",\n  \"allowed_origins\": [\"chrome-extension://" + id + "/\"]\n}\n", new UTF8Encoding(false));
+        foreach (var name in Machine.Keys) using (var key = Registry.CurrentUser.CreateSubKey(name)) key.SetValue("", manifest);
+        // До версии 0.13 вместо приложения был скрипт на Python.
+        foreach (var name in new[] { "host.bat", "host.py", "links.py" }) File.Delete(Path.Combine(Machine.Target, name));
+        File.WriteAllText(Path.Combine(Machine.Target, "version.txt"), OwnVersion);
+
+        // Спрашиваем приложение так же, как это сделает браузер.
+        var question = Encoding.UTF8.GetBytes("{\"cmd\":\"stop\"}");
+        var answer = Machine.Run(Machine.App, "", 15, BitConverter.GetBytes(question.Length).Concat(question).ToArray());
+        return answer.Out.Contains("\"stopped\"") ? "" : "Приложение не запускается. Возможно, его заблокировал антивирус.";
+    }
+
+    const string Busy = "VPN сейчас работает. Выключите VPN в расширении и нажмите «Установить» снова.";
+
+    // Работающую программу Windows заменить не даёт.
+    static bool Replace(string fresh, string target) {
+        try { File.Copy(fresh, target, true); return true; }
+        catch (IOException) { if (!File.Exists(target)) throw; }
+        catch (UnauthorizedAccessException) { if (!File.Exists(target)) throw; }
+        return false;
     }
 
     public string Uninstall() {
-        var python = Machine.Pythons().Values.FirstOrDefault();
-        return python == null ? "Для удаления нужен Python." : Script(python, "--uninstall");
-    }
-
-    string Script(string python, string args) {
-        var r = Machine.Run(python, "-B \"" + Path.Combine(Folder, "install.py") + "\" " + args, 300);
-        return r.Code == 0 ? "" : r.Error != "" ? r.Error : "Ошибка " + r.Code + ".";
+        foreach (var name in Machine.Keys) Registry.CurrentUser.DeleteSubKeyTree(name, false);
+        try { if (Directory.Exists(Machine.Target)) Directory.Delete(Machine.Target, true); return ""; }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+        return "Часть файлов занята. Закройте браузер и удалите папку вручную: " + Machine.Target;
     }
 
     // winget работает в своём окне: там виден ход загрузки, и условия, если он их покажет, принимает сам пользователь.
@@ -211,7 +215,7 @@ public class MainWindow : Window {
 
         Find<Button>("Main").Click += async (s, e) => { if (Find<UIElement>("LastPage").IsVisible) Close(); else await Install(); };
         Find<Button>("Remove").Click += async (s, e) => {
-            var text = "Удалить Xray, посредника и файлы расширения?\n\nПапка " + Machine.Target + " удалится насовсем. Python и браузер останутся.";
+            var text = "Удалить Xray, приложение и файлы расширения?\n\nПапка " + Machine.Target + " удалится насовсем. Браузер останется.";
             if (MessageBox.Show(this, text, Title, MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) == MessageBoxResult.OK) await Uninstall();
         };
         Find<Button>("Help").Click += (s, e) => ShowLast();
@@ -258,30 +262,18 @@ public class MainWindow : Window {
 
     Entry Get(string id) { return Entries.First(e => e.Id == id); }
 
-    // Без Python посредник и установка Xray не работают.
-    public string Missing() {
-        var python = Get("python");
-        return Entries.Any(e => e.Checked && (e.Id == "xray" || e.Id == "host")) && !python.Checked && !python.IsInstalled
-            ? "Нужен Python: отметьте его или выберите установленную версию." : "";
-    }
-
     public async Task Install() {
-        Complain(Missing());
-        if (Missing() != "") return;
+        Complain("");
         var chosen = Entries.Where(e => e.Checked).ToList();
-        var python = Get("python").Version;
         updated = Get("host").Installed.Count > 0;
         var errors = new List<string>();
         foreach (var e in chosen) e.State = "";
         SetBusy(true);
-        // Порядок важен: сначала Python, потом то, что на нём работает.
         foreach (var e in chosen) {
-            // Без Python их не поставить, ошибка про него уже есть.
-            if ((e.Id == "xray" || e.Id == "host") && Get("python").State == "failed") continue;
             e.State = "busy";
             Say(e.Name + ": устанавливаю…");
             Draw();
-            var error = await Task.Run(() => installer.Install(e, python));
+            var error = await Task.Run(() => installer.Install(e));
             e.State = error == "" ? "done" : "failed";
             if (error != "") errors.Add(error);
         }

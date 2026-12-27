@@ -1,9 +1,8 @@
 #!/bin/sh
-# Меню установки в терминале: зависимости, их версии и то, что уже установлено.
+# Меню установки в терминале: что поставить и что уже установлено. Лежит внутри vless-vpn-linux-*.sh.
 #   --list        только показать список
 #   --auto        поставить всё недостающее без вопросов
-#   --uninstall   удалить Xray, посредника и расширение
-#   --zip ФАЙЛ    взять Xray из скачанного архива
+#   --uninstall   удалить Xray, приложение и расширение
 [ -n "${BASH_VERSION:-}" ] || exec bash "$0" "$@"
 set -u
 # Без UTF-8 bash считает байты, и колонки с кириллицей съезжают.
@@ -17,6 +16,8 @@ TARGET="${XDG_DATA_HOME:-$HOME/.local/share}/vless-ext"
 CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}"
 OS_RELEASE=${OS_RELEASE:-/etc/os-release}
 MIN_BROWSER=123
+HOST=com.vless_ext.host
+BROWSERS="google-chrome chromium microsoft-edge BraveSoftware/Brave-Browser"
 
 if [ "$(id -u)" = 0 ]; then
     echo "Запустите без sudo: установка идёт в вашу домашнюю папку." >&2
@@ -32,48 +33,17 @@ done
 
 # ---------- Что уже установлено ----------
 
-python_version() { "$1" -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null; }
-
-python_path() {  # 3.12 -> команда; "системный" -> python3
-    if [ "$1" = системный ]; then have python3 && echo python3; return; fi
-    if [ "$(python_version python3)" = "$1" ]; then echo python3
-    elif [ "$(python_version "python$1")" = "$1" ]; then echo "python$1"
-    fi
-}
-
-find_pythons() {  # версии через |
-    local list= n v
-    v=$(python_version python3)
-    for n in 8 9 10 11 12 13 14 15; do
-        if [ "$v" = "3.$n" ] || [ "$(python_version "python3.$n")" = "3.$n" ]; then list="$list|3.$n"; fi
-    done
-    echo "${list#|}"
-}
-
-offer_pythons() {  # версии, которые есть в репозитории
-    local list= n v
-    if [ "$PM" = apt-get ]; then
-        v=$(apt-cache policy python3 2>/dev/null | sed -n 's/.*Candidate: *\([0-9]*\.[0-9]*\).*/\1/p')
-        [ -n "$v" ] && list="|$v"
-        for n in 12 13 14; do
-            [ "$v" != "3.$n" ] && apt-cache show "python3.$n" >/dev/null 2>&1 && list="$list|3.$n"
-        done
-    fi
-    [ -z "$list" ] && [ -n "$PM" ] && list="|системный"
-    echo "${list#|}"
-}
-
 xray_version() { [ -x "$TARGET/xray" ] && "$TARGET/xray" version 2>/dev/null | sed -n '1s/^Xray \([^ ]*\).*/\1/p'; }
 
-host_version() {
-    [ -f "$CONFIG/google-chrome/NativeMessagingHosts/com.vless_ext.host.json" ] && cat "$TARGET/version.txt" 2>/dev/null
+app_version() {
+    [ -f "$CONFIG/google-chrome/NativeMessagingHosts/$HOST.json" ] && cat "$TARGET/version.txt" 2>/dev/null
 }
 
 find_browsers() {
     local list= c path text major
     for c in google-chrome google-chrome-stable chromium chromium-browser microsoft-edge brave-browser; do
         path=$(command -v "$c") || continue
-        # В snap и flatpak посредник не запускается; chromium-browser в Ubuntu ведёт в snap.
+        # В snap и flatpak приложение не запускается; chromium-browser в Ubuntu ведёт в snap.
         case "$(readlink -f "$path")" in */snap*|*flatpak*) continue ;; esac
         [ "$c" = chromium-browser ] && grep -aq /snap/bin "$path" && continue
         text=$("$c" --version 2>/dev/null | head -n 1)
@@ -112,22 +82,18 @@ add() {  # id, название, предлагаемые версии, уста
     for v in ${list[@]+"${list[@]}"}; do in_list "$v" "$all" || all="$all|$v"; done
     all=${all#|}
     ID[i]=$1; NAME[i]=$2; INSTALLED[i]=$4; REPEAT[i]=$5
-    # Старая версия Xray или посредника не предлагается, только текущая.
+    # Старая версия Xray или приложения не предлагается, только текущая.
     [ "$5" = 1 ] && all=$3
     VERSIONS[i]=$all; VERSION[i]=${all%%|*}
     default_check "$i"
 }
 
 collect() {
-    local pythons offered browsers browser
-    pythons=$(find_pythons); offered=$(offer_pythons)
-    [ -n "$pythons" ] && [ "$offered" = системный ] && offered=
+    local browsers browser
     browsers=$(find_browsers); browser=$(offer_browser)
     case "$browsers" in *"$browser "[0-9]*) browser= ;; esac
-    add python "Python" "$offered" "$pythons" 0
-    add xray "Xray" "$(sed -n 's/^VERSION = "v\(.*\)"$/\1/p' "$HERE/install.py")" "$(xray_version)" 1
-    add host "Посредник и расширение" \
-        "$(sed -n 's/.*"version": "\(.*\)".*/\1/p' "$HERE/extension/manifest.json")" "$(host_version)" 1
+    add xray "Xray" "$(cat "$HERE/xray-version.txt")" "$(xray_version)" 1
+    add app "Приложение и расширение" "$(cat "$HERE/version.txt")" "$(app_version)" 1
     add browser "Браузер" "$browser" "$browsers" 0
 }
 
@@ -144,10 +110,7 @@ print_row() {  # номер, указатель
 problem() {
     local i any=0
     for i in "${!ID[@]}"; do [ "${CHECKED[$i]}" = 1 ] && any=1; done
-    if [ "$any" = 0 ]; then echo "Ничего не выбрано."
-    elif [ "${CHECKED[1]}${CHECKED[2]}" != 00 ] && [ "${CHECKED[0]}" = 0 ] && ! installed 0; then
-        echo "Нужен Python: отметьте его или выберите установленную версию."
-    fi
+    [ "$any" = 1 ] || echo "Ничего не выбрано."
 }
 
 menu() {
@@ -212,14 +175,6 @@ install_packages() {
     esac
 }
 
-install_python() {
-    local package=python3
-    if [ "$PM" = pacman ]; then package=python
-    elif [ "$1" != системный ] && ! apt-cache policy python3 2>/dev/null | grep -q "Candidate: *$1\."; then package="python$1"
-    fi
-    install_packages "$package"
-}
-
 install_browser() {
     [ "$1" = Chromium ] && { install_packages chromium; return; }
     local dir url=https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb status
@@ -228,40 +183,75 @@ install_browser() {
     if have curl; then curl -fL -o "$dir/chrome.deb" "$url"; else wget -O "$dir/chrome.deb" "$url"; fi \
         && chmod 755 "$dir" && install_packages "$dir/chrome.deb"
     status=$?
-    rm -rf "$dir"
+    rm -rf "${dir:?}"
     return $status
 }
 
-install_all() {
-    local failed= py i
-    if [ "${CHECKED[0]}" = 1 ]; then
-        printf '\n== Python %s\n' "${VERSION[0]}"
-        install_python "${VERSION[0]}"
-        [ -n "$(python_path "${VERSION[0]}")" ] || failed="$failed\n  Python ${VERSION[0]}"
-    fi
-    if [ "${CHECKED[3]}" = 1 ]; then
-        printf '\n== %s\n' "${VERSION[3]}"
-        install_browser "${VERSION[3]}" || failed="$failed\n  ${VERSION[3]}"
-    fi
-    py=$(python_path "${VERSION[0]}")
-    for i in 1 2; do  # посредник последним: он печатает, что делать дальше
-        [ "${CHECKED[$i]}" = 1 ] || continue
-        printf '\n== %s\n' "${NAME[$i]}"
-        if [ -z "$py" ]; then failed="$failed\n  ${NAME[$i]} (нет Python)"
-        else "$py" "$HERE/install.py" --only "${ID[$i]}" "$@" || failed="$failed\n  ${NAME[$i]}"; fi
+# Работающую программу нельзя перезаписать, но можно подменить: новая запустится в следующий раз.
+put() { cp "$HERE/$1" "$TARGET/$1.new" && chmod 755 "$TARGET/$1.new" && mv -f "$TARGET/$1.new" "$TARGET/$1"; }
+
+install_xray() {
+    put xray || return 1
+    [ -n "$(xray_version)" ] || { echo "Xray не запускается." >&2; return 1; }
+}
+
+install_app() {
+    local b dir path answer
+    put vless-vpn && mkdir -p "$TARGET/extension" && cp -R "$HERE/extension/." "$TARGET/extension/" || return 1
+    path=$(printf '%s' "$TARGET/vless-vpn" | sed 's/[\\"]/\\&/g')
+    for b in $BROWSERS; do  # браузер находит приложение по этому описанию
+        dir="$CONFIG/$b/NativeMessagingHosts"
+        mkdir -p "$dir" || return 1
+        printf '{\n  "name": "%s",\n  "description": "VLESS VPN",\n  "path": "%s",\n  "type": "stdio",\n  "allowed_origins": ["chrome-extension://%s/"]\n}\n' \
+            "$HOST" "$path" "$(cat "$HERE/extension_id.txt")" > "$dir/$HOST.json" || return 1
     done
-    [ -z "$failed" ] && return 0
-    printf "\nНе установлено:$failed\n"
-    return 1
+    # До версии 0.13 вместо приложения был скрипт на Python.
+    rm -f "${TARGET:?}/host.sh" "${TARGET:?}/host.py" "${TARGET:?}/links.py"
+    # Спрашиваем приложение так же, как это сделает браузер: длина сообщения и само сообщение.
+    answer=$(printf '\016\000\000\000{"cmd":"stop"}' | "$TARGET/vless-vpn" | tail -c +5)
+    case "$answer" in *'"stopped"'*) ;; *) echo "Приложение не запускается." >&2; return 1 ;; esac
+    cp "$HERE/version.txt" "$TARGET/version.txt"
+}
+
+uninstall() {  # ${имя:?} остановит скрипт, если путь вдруг окажется пустым
+    local b
+    for b in $BROWSERS; do rm -f "${CONFIG:?}/${b:?}/NativeMessagingHosts/${HOST:?}.json"; done
+    rm -rf "${TARGET:?}"
+    echo "Удалено. Само расширение уберите на странице chrome://extensions."
+}
+
+next_steps() {
+    cat <<END
+
+Готово. Остался один шаг, браузер разрешает его только вручную:
+  1. Откройте chrome://extensions (в Edge edge://extensions).
+  2. Включите «Режим разработчика».
+  3. Нажмите «Загрузить распакованное расширение» и выберите папку:
+     $TARGET/extension
+
+Расширение уже добавлено? Тогда откройте его окно и нажмите «Применить».
+END
+    [ -n "$(find_browsers)" ] || printf '\nВнимание: не найден Chrome, Chromium, Edge или Brave из обычного пакета.\nИз snap и flatpak браузер обычно не может запустить приложение.\n'
+}
+
+install_all() {
+    local failed= i
+    mkdir -p "$TARGET" || return 1
+    for i in "${!ID[@]}"; do
+        [ "${CHECKED[$i]}" = 1 ] || continue
+        printf '\n== %s %s\n' "${NAME[$i]}" "${VERSION[$i]}"
+        "install_${ID[$i]}" "${VERSION[$i]}" || failed="$failed\n  ${NAME[$i]}"
+    done
+    if [ -n "$failed" ]; then printf "\nНе установлено:$failed\n"; return 1; fi
+    if [ -x "$TARGET/xray" ] && [ -x "$TARGET/vless-vpn" ]; then next_steps; fi
 }
 
 mode=menu
-pass=()
 for a in "$@"; do
     case "$a" in
         --list|--auto) mode=${a#--} ;;
-        --uninstall) exec python3 "$HERE/install.py" --uninstall ;;
-        *) pass+=("$a") ;;
+        --uninstall) uninstall; exit 0 ;;
+        *) echo "Неизвестный параметр: $a" >&2; exit 1 ;;
     esac
 done
 
@@ -271,8 +261,7 @@ case "$mode" in
     list) for i in "${!ID[@]}"; do print_row "$i" ' '; done; exit 0 ;;
     auto)
         why=$(problem)
-        [ "$why" = "Ничего не выбрано." ] && { echo "Всё уже установлено."; exit 0; }
-        [ -n "$why" ] && { echo "$why"; exit 1; } ;;
+        [ -n "$why" ] && { echo "Всё уже установлено."; exit 0; } ;;
     menu) menu || { echo "Отменено."; exit 0; } ;;
 esac
-install_all ${pass[@]+"${pass[@]}"}
+install_all

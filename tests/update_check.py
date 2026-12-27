@@ -47,6 +47,32 @@ try:
         check("после применения предложения нет", popup.js("document.getElementById('update').hidden"))
         popup.js(PASTE)
         time.sleep(0.7)
+        # Новая версия на GitHub: приложение её скачало, пользователь ставит одной кнопкой.
+        bar = "[document.getElementById('update').hidden, document.getElementById('update-text').textContent, document.getElementById('apply-update').textContent]"
+        fake = """(() => { globalThis.asked = []; globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({ tag_name: TAG }) });
+            ask = async (m) => { asked.push(m); return REPLY; }; chrome.notifications.create = async (...a) => { asked.push(['notice', a[1].message]); }; })()"""
+        def release(tag, reply):
+            worker().js(fake.replace("TAG", json.dumps(tag)).replace("REPLY", json.dumps(reply)))
+            popup.js("document.getElementById('check-updates').click()")
+            time.sleep(0.8)
+            return popup.js(bar), worker().js("asked"), popup.js("document.getElementById('toast-text').textContent")
+        own = manifest["version"]
+        seen = release("v" + own, {})
+        check("версия та же: предложения нет", seen[0][0] and seen[1] == [] and seen[2] == "У вас последняя версия", seen)
+        seen = release("v99.0.0", {"type": "error", "code": "raw", "detail": "bad command"})
+        check("старое приложение: ссылка на загрузку", seen[0] == [False, "Вышла версия 99.0.0", "Скачать"] and seen[1][1][0] == "notice" and "99.0.0" in seen[1][1][1], seen)
+        seen = release("v99.0.0", {"type": "downloaded"})
+        check("новая версия скачана, второй раз не сообщаем", seen[0] == [False, "Версия 99.0.0 скачана", "Обновить"] and seen[1] == [{"cmd": "download", "version": "99.0.0"}], seen)
+        if len(sys.argv) > 2:
+            popup.shot(sys.argv[2], "update.png")
+        worker().js("ask = async () => ({ type: 'error', code: 'update_failed', detail: 'x' })")
+        popup.js("document.getElementById('apply-update').click()")
+        time.sleep(0.5)
+        check("не вышло: ошибка и кнопка снова доступна", popup.js("document.getElementById('toast-text').textContent") == "Не удалось обновить: x" and not popup.js("document.getElementById('apply-update').disabled"))
+        worker().js("ask = async (m) => { asked.push(m); return { type: 'applied' }; }; chrome.runtime.reload = () => asked.push('reload')")
+        popup.js("document.getElementById('apply-update').click()")
+        time.sleep(0.8)
+        check("обновление ставится и расширение перезапускается", worker().js("asked.slice(-2)") == [{"cmd": "apply", "version": "99.0.0"}, "reload"], worker().js("asked"))
         check("сервер добавлен", popup.js(ROWS) == 1 and popup.js("document.getElementById('link').value") == "")
 finally:
     if proc:

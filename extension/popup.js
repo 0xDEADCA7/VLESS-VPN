@@ -39,11 +39,23 @@ function showField(field, box, text) {
   field.classList.toggle("wrong", !!text);
 }
 
-// Окно браузер читает с диска сразу, а фоновый процесс остаётся прежним,
-// пока расширение не перезагрузят. Тогда предлагаем сделать это одной кнопкой.
+// Полоса внизу окна: вышла новая версия или её файлы уже на месте.
 async function checkUpdate() {
-  const response = await fetch("manifest.json", { cache: "no-store" });
-  $("update").hidden = (await response.json()).version === chrome.runtime.getManifest().version;
+  // Окно браузер читает с диска сразу, а фоновый процесс остаётся прежним, пока расширение не перезагрузят.
+  const own = chrome.runtime.getManifest().version;
+  const replaced = (await (await fetch("manifest.json", { cache: "no-store" })).json()).version !== own;
+  const { release } = await chrome.storage.local.get("release");
+  const newer = isNewer(release?.version, own);
+  $("update").hidden = !replaced && !newer;
+  const [text, button, action] = replaced ? ["update", "apply", () => chrome.runtime.reload()]
+    : release?.ready ? ["update_ready", "do_update", async () => {
+      $("apply-update").disabled = true;
+      if (!await run({ cmd: "applyUpdate" })) $("apply-update").disabled = false;
+    }]
+    : ["update_out", "get_update", () => chrome.tabs.create({ url: "https://github.com/0xDEADCA7/VLESS-VPN/releases/latest" })];
+  $("update-text").textContent = t(text, { version: release?.version ?? "" });
+  $("apply-update").textContent = t(button);
+  $("apply-update").onclick = action;
 }
 
 function element(tag, props, ...children) {
@@ -286,7 +298,8 @@ async function init() {
   });
   for (const r of modes) r.addEventListener("change", showSites);
   for (const back of document.querySelectorAll(".back")) back.addEventListener("click", () => openView(lastTab));
-  $("apply-update").addEventListener("click", () => chrome.runtime.reload());
+  chrome.storage.local.onChanged.addListener(({ release }) => { if (release) checkUpdate(); });
+  document.addEventListener("langchange", checkUpdate);
   chrome.storage.onChanged.addListener((changes) => {
     if (["enabled", "status", "servers", "selected", "checking", "mode", "sites", "direct"].some((k) => changes[k])) render();
   });

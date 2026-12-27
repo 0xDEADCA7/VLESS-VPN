@@ -1,6 +1,6 @@
 """VPN целиком: python tests/vpn_check.py путь/к/chromium путь/к/xray
 
-Chromium с временным профилем -> расширение -> host.py -> Xray -> VLESS-сервер на 127.0.0.1.
+Chromium с временным профилем -> расширение -> приложение -> Xray -> VLESS-сервер на 127.0.0.1.
 Реестр не меняется: вместо Native Messaging сообщения передаёт этот скрипт.
 """
 import http.server, json, os, shutil, struct, subprocess, sys, tempfile, threading, time
@@ -8,6 +8,7 @@ from pathlib import Path
 
 from build_check import build
 from chromium import POPUP, ROOT, check, failed, launch
+from helper import helper
 import socket
 
 CHROME, XRAY = sys.argv[1], str(Path(sys.argv[2]).resolve())
@@ -39,7 +40,7 @@ def free_port():
 
 
 class Bridge:
-    """Заменяет Native Messaging: запускает host.py и носит сообщения туда и обратно."""
+    """Заменяет Native Messaging: запускает приложение и носит сообщения туда и обратно."""
     STUB = """
       globalThis.outbox = []; let listener;
       chrome.runtime.connectNative = () => { outbox.push('open'); return {
@@ -58,7 +59,7 @@ class Bridge:
             for m in self.poll.js("outbox.splice(0)"):
                 if m == "open":
                     env = dict(os.environ, VLESS_EXT_CORE=json.dumps([XRAY, "run", "-config", "stdin:"]))
-                    self.host = subprocess.Popen([sys.executable, "-B", "-u", str(self.work / "host.py")],
+                    self.host = subprocess.Popen(helper(self.work),
                                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env)
                     threading.Thread(target=self.read, args=(self.host, self.worker()), daemon=True).start()
                 elif m == "close":
@@ -78,7 +79,7 @@ class Bridge:
     def close(self):
         host, self.host = self.host, None
         if host:
-            host.stdin.close()  # как и браузер, не ждём: следующий посредник запускается сразу
+            host.stdin.close()  # как и браузер, не ждём: следующее приложение запускается сразу
             self.old.append(host)
 
 
@@ -100,8 +101,6 @@ config = {
     "routing": {"rules": [{"type": "field", "domain": ["domain:test"], "outboundTag": "site"}]},
 }
 work = Path(tempfile.mkdtemp())
-for f in ("host.py", "links.py"):
-    shutil.copy2(ROOT / "host" / f, work / f)
 log = open(work / "server.log", "w+b")
 
 
@@ -155,7 +154,7 @@ try:
     check("серверы добавлены и проверены", len(rows) == 2 and rows[0][0] == "Живой сервер" and rows[0][1] not in ("", "—")
           and rows[0][2] == "WS" and rows[0][3].endswith("мс") and rows[1][3] == "нет связи", rows)
     time.sleep(0.5)
-    check("после проверки посредник закрыт", bridge.host is None)
+    check("после проверки приложение закрыто", bridge.host is None)
 
     state = "document.body.classList.contains('%s')"
     popup.js("document.getElementById('toggle').click()")

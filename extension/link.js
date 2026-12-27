@@ -1,4 +1,4 @@
-// Разбор ссылок на серверы для показа в списке. Полную проверку делает посредник (host/links.py).
+// Разбор ссылок на серверы для показа в списке. Полную проверку делает приложение (app/src/links.rs).
 const PROTOCOLS = {
   vless: "", trojan: "Trojan", ss: "Shadow\u00ADsocks", hysteria2: "Hysteria 2", hy2: "Hysteria 2",
   socks: "SOCKS5", socks5: "SOCKS5", socks5h: "SOCKS5", http: "HTTP", https: "HTTPS",

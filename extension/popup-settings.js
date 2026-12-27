@@ -8,6 +8,7 @@
     for (const el of document.querySelectorAll("[data-t-hint]")) el.placeholder = t(el.dataset.tHint);
     for (const el of document.querySelectorAll("[data-t-label]")) el.setAttribute("aria-label", t(el.dataset.tLabel));
     for (const r of radios) r.checked = r.value === lang;
+    $("own-version").textContent = t("own_version", { version: chrome.runtime.getManifest().version });
   }
 
   for (const r of radios) r.addEventListener("change", async () => {
@@ -39,6 +40,16 @@
   }
   chrome.storage.local.get("notices").then(({ notices = {} }) => {
     for (const name of Object.keys(NOTICES)) $("notice-" + name).checked = notices[name] ?? NOTICES[name];
+  });
+  chrome.storage.local.get("autoUpdate").then(({ autoUpdate = true }) => { $("auto-update").checked = autoUpdate; });
+  $("auto-update").addEventListener("change", (e) => chrome.storage.local.set({ autoUpdate: e.target.checked }));
+  $("check-updates").addEventListener("click", async () => {
+    $("check-updates").disabled = true;
+    toast(t("checking_updates"));
+    const reply = await chrome.runtime.sendMessage({ cmd: "checkUpdates" }).catch(() => null);
+    $("check-updates").disabled = false;
+    if (!reply?.ok) toast(t(reply?.error ?? "no_worker"), { error: true });
+    else toast(reply.release ? "" : t("no_updates")); // о новой версии скажет полоса внизу
   });
   $("test-notice").addEventListener("click", () => run({ cmd: "testNotice" })); // run объявлен в popup.js
 })();
