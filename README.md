@@ -10,18 +10,19 @@ VPN-расширение для Chrome, Edge, Brave и Chromium. Ведёт бр
 | Система | Файл | Что делает |
 |---|---|---|
 | Windows 10 и 11 | [**VLESS-VPN-Setup.exe**](https://github.com/0xDEADCA7/VLESS-VPN/releases/latest/download/VLESS-VPN-Setup.exe) | Установщик с окном |
-| Linux x64 | [**vless-vpn-linux-x64.sh**](https://github.com/0xDEADCA7/VLESS-VPN/releases/latest/download/vless-vpn-linux-x64.sh) | Меню в терминале |
-| Linux arm64 | [**vless-vpn-linux-arm64.sh**](https://github.com/0xDEADCA7/VLESS-VPN/releases/latest/download/vless-vpn-linux-arm64.sh) | Меню в терминале |
+| Linux x64 | [**VLESS-VPN-x86_64.AppImage**](https://github.com/0xDEADCA7/VLESS-VPN/releases/latest/download/VLESS-VPN-x86_64.AppImage) | AppImage |
+| Linux arm64 | [**VLESS-VPN-aarch64.AppImage**](https://github.com/0xDEADCA7/VLESS-VPN/releases/latest/download/VLESS-VPN-aarch64.AppImage) | AppImage |
 
 В каждом файле уже есть всё нужное, кроме браузера. Новые версии расширение потом скачивает
 само. Все версии и контрольные суммы лежат в [Releases](https://github.com/0xDEADCA7/VLESS-VPN/releases).
 
 ## Установка
 
-1. **Запустите файл** и нажмите «Установить». В Linux: `sh vless-vpn-linux-x64.sh`.
+1. **Запустите файл.** В Windows нажмите «Установить». В Linux сначала разрешите файлу
+   запускаться: «Свойства», затем «Разрешить выполнение».
 2. **Добавьте расширение в браузер.** Откройте `chrome://extensions`, включите «Режим
    разработчика», нажмите «Загрузить распакованное расширение» и выберите папку, которую
-   показал установщик.
+   показала программа.
 3. **Добавьте сервер.** Откройте расширение, нажмите «Добавить», вставьте ссылку и нажмите
    большую круглую кнопку.
 
@@ -91,7 +92,7 @@ python build.py
 |---|---|
 | `extension/` | Расширение для браузера |
 | `app/` | Приложение на Rust, одно для Windows и Linux |
-| `installer/` | Установщики: окно для Windows, меню для Linux |
+| `installer/` | Окно установщика для Windows, страница и значок для AppImage |
 | `tests/` | Проверки |
 | `docs/` | Инструкции |
 

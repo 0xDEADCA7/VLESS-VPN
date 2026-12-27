@@ -4,16 +4,17 @@
   VLESS-VPN-Setup.exe             установщик с окном
   update-windows-x64.tar.gz       пакет, который скачивает расширение, когда обновляется
 В Linux (x64 или arm64, смотря где запущено):
-  vless-vpn-linux-x64.sh          установщик с меню в терминале
+  VLESS-VPN-x86_64.AppImage       ставит всё при первом запуске (для arm64 VLESS-VPN-aarch64.AppImage)
   update-linux-x64.tar.gz         пакет для обновления
 В обеих системах:
   vless-vpn-extension-X.Y.Z.zip   только расширение
   SHA256SUMS.txt                  контрольные суммы
 
-Нужны Python и Rust, сторонних пакетов Python нет. Xray скачивается с официального GitHub и сверяется по сумме.
+Нужны Python и Rust, в Linux ещё squashfs-tools. Сторонних пакетов Python нет.
+Xray и начало AppImage скачиваются с официального GitHub и сверяются по сумме.
   --xray ФАЙЛ   взять уже скачанный архив Xray
 """
-import argparse, gzip, hashlib, io, json, os, platform, re, subprocess, sys, tarfile, urllib.request, zipfile
+import argparse, gzip, hashlib, io, json, os, platform, re, shutil, subprocess, sys, tarfile, urllib.request, zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -33,13 +34,19 @@ XRAY_FILES = {
     "linux-arm64": ("Xray-linux-arm64-v8a.zip", "8285bb6947cd549abdee391ec022860bdf1230a410b4fc57bd2ecbedbe9c4bd6"),
 }
 
+# Начало каждого AppImage: программа, которая подключает остальной файл как диск и запускает AppRun.
+RUNTIME = "20251108"
+RUNTIME_FILES = {
+    "linux-x64": ("runtime-x86_64", "2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d"),
+    "linux-arm64": ("runtime-aarch64", "00cbdfcf917cc6c0ff6d3347d59e0ca1f7f45a6df1a428a0d6d8a78664d87444"),
+}
 
-def get_xray(path):
-    """Архив Xray: указанный, скачанный раньше или с GitHub. Сумма сверяется всегда."""
-    name, digest = XRAY_FILES[SYSTEM]
-    file = Path(path) if path else WORK / f"{XRAY}-{name}"
+
+def fetch(project, tag, name, digest, path=None):
+    """Файл из выпуска на GitHub: указанный, скачанный раньше или новый. Сумма сверяется всегда."""
+    file = Path(path) if path else WORK / f"{tag}-{name}"
     if not file.exists():
-        url = f"https://github.com/XTLS/Xray-core/releases/download/v{XRAY}/{name}"
+        url = f"https://github.com/{project}/releases/download/{tag}/{name}"
         if path:
             sys.exit(f"Нет файла {path}.")
         print(f"Скачиваю {url}")
@@ -47,10 +54,16 @@ def get_xray(path):
             with urllib.request.urlopen(url, timeout=60) as r:
                 file.write_bytes(r.read())
         except OSError as e:
-            sys.exit(f"Не удалось: {e}\nСкачайте этот файл сами и укажите: --xray путь/к/файлу")
-    if hashlib.sha256(file.read_bytes()).hexdigest() != digest:
-        sys.exit(f"{file}: это не {name} версии {XRAY}. Удалите его и запустите сборку снова.")
-    with zipfile.ZipFile(file) as z:
+            sys.exit(f"Не удалось: {e}\nСкачайте этот файл сами и положите сюда: {file}")
+    data = file.read_bytes()
+    if hashlib.sha256(data).hexdigest() != digest:
+        sys.exit(f"{file}: это не {name} версии {tag}. Удалите его и запустите сборку снова.")
+    return data
+
+
+def get_xray(path):
+    data = fetch("XTLS/Xray-core", f"v{XRAY}", *XRAY_FILES[SYSTEM], path)
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
         return z.read("xray" + EXE)
 
 
@@ -117,6 +130,31 @@ def build_setup(files):
         str(source / "Setup.cs"), str(WORK / "version.cs")], check=True)
 
 
+def build_appimage(files):
+    """AppImage это runtime и сразу за ним образ squashfs с программой."""
+    folder, image, source = WORK / "AppDir", WORK / "image.squashfs", ROOT / "installer/linux"
+    shutil.rmtree(folder, ignore_errors=True)
+    image.unlink(missing_ok=True)
+    # По имени AppRun приложение понимает, что его запустил человек, а не браузер.
+    files = {**files, "AppRun": files["vless-vpn"], **{f.name: f.read_bytes() for f in (source / "vless-vpn.desktop", source / "vless-vpn.png")}}
+    files[".DirIcon"] = files["vless-vpn.png"]
+    del files["vless-vpn"]
+    for name, data in files.items():
+        path = folder / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        path.chmod(0o755 if name in ("AppRun", "xray") else 0o644)
+    try:
+        subprocess.run(["mksquashfs", str(folder), str(image), "-root-owned", "-noappend", "-no-progress", "-quiet",
+                        "-comp", "zstd", "-mkfs-time", "0", "-all-time", "0"], check=True)
+    except FileNotFoundError:
+        sys.exit("Нужен пакет squashfs-tools.")
+    target = DIST / f"VLESS-VPN-{'aarch64' if ARM else 'x86_64'}.AppImage"
+    target.write_bytes(fetch("AppImage/type2-runtime", RUNTIME, *RUNTIME_FILES[SYSTEM]) + image.read_bytes())
+    target.chmod(0o755)
+    return target
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--xray", metavar="ФАЙЛ")
@@ -129,15 +167,11 @@ def main():
     # version.txt последним: по нему видно, что все остальные файлы на месте.
     package = {f"vless-vpn{EXE}": build_app(), f"xray{EXE}": get_xray(args.xray), **extension(), "version.txt": VERSION.encode()}
     built[1].write_bytes(pack_tar(package))
-    setup = {**package, "xray-version.txt": XRAY.encode(), "extension_id.txt": (ROOT / "extension_id.txt").read_bytes()}
     if WINDOWS:
-        build_setup(setup)
+        build_setup({**package, "xray-version.txt": XRAY.encode(), "extension_id.txt": (ROOT / "extension_id.txt").read_bytes()})
         built.append(DIST / "VLESS-VPN-Setup.exe")
     else:
-        script = ROOT / "installer/linux"
-        built.append(DIST / f"vless-vpn-{SYSTEM}.sh")
-        built[-1].write_bytes((script / "unpack.sh").read_bytes() + pack_tar({**setup, "install.sh": (script / "install.sh").read_bytes()}))
-        built[-1].chmod(0o755)
+        built.append(build_appimage(package))
 
     (DIST / "SHA256SUMS.txt").write_text("".join(f"{hashlib.sha256(f.read_bytes()).hexdigest()}  {f.name}\n" for f in built), "utf-8", newline="\n")
     print(f"Версия {VERSION}")

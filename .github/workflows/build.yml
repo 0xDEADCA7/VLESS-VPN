@@ -29,7 +29,7 @@ jobs:
       - name: Подготовить Linux
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get update && sudo apt-get install -y musl-tools
+          sudo apt-get update && sudo apt-get install -y musl-tools squashfs-tools fuse3
           rustup target add "$(uname -m)-unknown-linux-musl"
       - name: Собрать
         run: python build.py
@@ -38,9 +38,9 @@ jobs:
         working-directory: app
       - name: Проверить приложение
         run: python tests/app_check.py
-      - name: Проверить установщик для Linux
+      - name: Проверить AppImage
         if: runner.os == 'Linux'
-        run: python tests/linux_check.py dist/vless-vpn-linux-*.sh
+        run: python tests/linux_check.py dist/VLESS-VPN-*.AppImage
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.os }}

@@ -4,6 +4,8 @@
 mod core;
 mod http;
 mod links;
+#[cfg(any(unix, debug_assertions))] // в Windows ставит Setup.exe, а отладочная сборка нужна для проверки
+mod setup;
 mod update;
 
 use crate::core::{folder, lock, Core};
@@ -118,6 +120,11 @@ fn main() {
         if command == "show" {
             return show(link);
         }
+    }
+    // Под именем AppRun программа лежит только внутри AppImage: значит, его запустил человек.
+    #[cfg(any(unix, debug_assertions))]
+    if std::env::current_exe().is_ok_and(|exe| exe.file_stem().is_some_and(|name| name == "AppRun")) {
+        std::process::exit(setup::run(&arguments));
     }
     update::clean();
     while let Some(message) = receive() {

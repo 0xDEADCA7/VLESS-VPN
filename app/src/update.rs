@@ -12,14 +12,14 @@ use std::time::Duration;
 
 const RELEASES: &str = "https://github.com/0xDEADCA7/VLESS-VPN/releases/download/";
 const TIMEOUT: Duration = Duration::from_secs(30);
-const APP: &str = if cfg!(windows) { "vless-vpn.exe" } else { "vless-vpn" };
-const XRAY: &str = if cfg!(windows) { "xray.exe" } else { "xray" };
+pub const APP: &str = if cfg!(windows) { "vless-vpn.exe" } else { "vless-vpn" };
+pub const XRAY: &str = if cfg!(windows) { "xray.exe" } else { "xray" };
 
 fn failed(e: io::Error) -> AppError {
     AppError { code: "update_failed", detail: e.to_string() }
 }
 
-fn numbers(version: &str) -> Option<[u32; 3]> {
+pub fn numbers(version: &str) -> Option<[u32; 3]> {
     let parts: Vec<u32> = version.split('.').map(|part| part.parse().ok()).collect::<Option<_>>()?;
     parts.try_into().ok()
 }
@@ -35,7 +35,7 @@ fn staged() -> PathBuf {
     folder().join("update")
 }
 
-fn version_in(folder: &Path) -> String {
+pub fn version_in(folder: &Path) -> String {
     fs::read_to_string(folder.join("version.txt")).unwrap_or_default().trim().to_string()
 }
 
@@ -101,16 +101,22 @@ fn unpack(data: &[u8], to: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Ставит скачанную версию. При ошибке всё возвращается как было.
+/// Ставит скачанную версию.
 pub fn apply(version: &str) -> Result<Value, AppError> {
     if version.is_empty() || version_in(&staged()) != version {
         return fail("update_failed", "version");
     }
+    replace(&staged(), &folder()).map_err(failed)?;
+    Ok(json!({"type": "applied", "version": version}))
+}
+
+/// Переносит файлы из одной папки в другую поверх прежних. При ошибке всё возвращается как было.
+pub fn replace(from: &Path, to: &Path) -> io::Result<()> {
     let mut names = Vec::new();
-    list(&staged(), Path::new(""), &mut names).map_err(failed)?;
+    list(from, Path::new(""), &mut names)?;
     let mut done: Vec<(PathBuf, PathBuf)> = Vec::new();
     for name in &names {
-        let (fresh, target) = (staged().join(name), folder().join(name));
+        let (fresh, target) = (from.join(name), to.join(name));
         let old = old_name(&target);
         // Работающую программу Windows не даёт перезаписать, но переименовать разрешает.
         let result = (|| {
@@ -127,15 +133,15 @@ pub fn apply(version: &str) -> Result<Value, AppError> {
                 let _ = fs::rename(&target, &fresh);
                 let _ = fs::rename(old_name(&target), &target);
             }
-            return Err(failed(e));
+            return Err(e);
         }
         done.push((fresh, target));
     }
     for (_, target) in &done {
         let _ = fs::remove_file(old_name(target));
     }
-    let _ = fs::remove_dir_all(staged());
-    Ok(json!({"type": "applied", "version": version}))
+    let _ = fs::remove_dir_all(from);
+    Ok(())
 }
 
 fn old_name(path: &Path) -> PathBuf {
@@ -144,7 +150,7 @@ fn old_name(path: &Path) -> PathBuf {
     name.into()
 }
 
-fn list(root: &Path, inside: &Path, names: &mut Vec<PathBuf>) -> io::Result<()> {
+pub fn list(root: &Path, inside: &Path, names: &mut Vec<PathBuf>) -> io::Result<()> {
     for entry in fs::read_dir(root.join(inside))? {
         let entry = entry?;
         let name = inside.join(entry.file_name());

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=VLESS VPN
+Comment=VPN для браузера: установка приложения и расширения
+Exec=AppRun
+Icon=vless-vpn
+Categories=Network;
+Terminal=false

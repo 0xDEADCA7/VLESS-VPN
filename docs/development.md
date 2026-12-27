@@ -10,7 +10,7 @@
 | `app/` | Приложение на Rust для Windows и Linux. Браузер запускает его через Native Messaging, а оно запускает Xray и ставит обновления |
 | Xray | Подключается к серверу. Скачивается при сборке, в репозитории его нет |
 | `installer/windows/` | Окно установщика, C# и WPF. Собирается компилятором, который есть в самой Windows |
-| `installer/linux/` | Меню установщика в терминале |
+| `installer/linux/` | Значок, описание и страница с последним шагом для AppImage |
 | `build.py` | Сборка всего |
 | `tests/` | Проверки |
 
@@ -22,6 +22,7 @@
 | `links.rs` | Разбор ссылок и конфигурация Xray |
 | `core.rs` | Запуск Xray и проверка сервера |
 | `update.rs`, `http.rs` | Обновление с GitHub |
+| `setup.rs` | Запуск из AppImage: установка в домашнюю папку. В обычной сборке для Windows его нет |
 
 Главные файлы расширения:
 
@@ -45,12 +46,13 @@
 
     python build.py
 
-Нужны Rust и Python 3.8 или новее. В Linux ещё `musl-tools` и цель для Rust:
+Нужны Rust и Python 3.8 или новее. В Linux ещё `musl-tools`, `squashfs-tools` и цель для Rust:
 
     rustup target add x86_64-unknown-linux-musl
 
-Xray скачивается с официального GitHub и сверяется по сумме. Уже скачанный архив можно указать:
-`--xray путь/к/файлу`. Результат в папке `dist`: установщик, пакет для обновления, архив
+Xray и [начало AppImage](https://github.com/AppImage/type2-runtime) скачиваются с официального
+GitHub и сверяются по сумме. Уже скачанный архив можно указать:
+`--xray путь/к/файлу`. Результат в папке `dist`: установщик или AppImage, пакет для обновления, архив
 расширения и контрольные суммы.
 
 ## Выпуск новой версии
@@ -74,7 +76,7 @@ Xray скачивается с официального GitHub и сверяет
     cd app && cargo test
     python tests/app_check.py
     python tests/setup_check.py dist/VLESS-VPN-Setup.exe
-    python tests/linux_check.py dist/vless-vpn-linux-x64.sh
+    python tests/linux_check.py dist/VLESS-VPN-x86_64.AppImage
     python tests/real_core.py путь/к/xray
     python tests/vpn_check.py путь/к/chromium путь/к/xray
 

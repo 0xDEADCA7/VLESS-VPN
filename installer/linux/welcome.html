@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>VLESS VPN</title>
+<style>
+  :root { color-scheme: light dark; --paper: #fff; --ink: #14161f; --soft: #5a6072; --field: #f1f2f6; --bad: #b52a13; --accent: #1f45ff }
+  @media (prefers-color-scheme: dark) { :root { --paper: #171a24; --ink: #f2f3f8; --soft: #a9afc2; --field: #232736; --bad: #ff9d8a; --accent: #a9b8ff } }
+  * { box-sizing: border-box; margin: 0 }
+  body { background: var(--paper); color: var(--ink); font: 17px/1.5 system-ui, sans-serif }
+  header { background: #1f45ff; color: #fff }
+  header div, main { max-width: 680px; margin: auto; padding: 28px 24px }
+  header div { display: flex; align-items: center; gap: 20px }
+  svg { flex: none }
+  h1 { font-size: 26px; line-height: 1.25 }
+  ol { padding: 0; list-style: none; counter-reset: step }
+  li { counter-increment: step; margin-bottom: 26px }
+  li::before { content: counter(step) ". "; font-weight: 600 }
+  .copy { display: flex; gap: 8px; margin-top: 8px }
+  code { flex: 1; min-width: 0; padding: 10px 14px; border-radius: 14px; background: var(--field); font: inherit; overflow-wrap: anywhere }
+  button { align-self: start; height: 46px; padding: 0 20px; border: 0; border-radius: 23px; background: var(--field); color: inherit; font: inherit; font-weight: 600; cursor: pointer }
+  button:hover { opacity: .86 }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+  .note { color: var(--soft) }
+  #problem { margin-bottom: 26px; color: var(--bad); overflow-wrap: anywhere }
+  #problem:empty, .failed ol, .failed .note { display: none }
+  @media (max-width: 480px) { .copy { flex-direction: column } }
+</style>
+<header><div>
+  <svg width="60" height="60" viewBox="6 6 56 56" fill="none" stroke-width="4" stroke-linecap="round" aria-hidden="true">
+    <circle cx="34" cy="34" r="28" fill="#fff"/><path d="M34 20v14M26.5 25a13 13 0 1 0 15 0" stroke="#1f45ff"/>
+  </svg>
+  <div style="display:block;margin:0;padding:0"><h1>VLESS VPN</h1><p>{{title}}</p></div>
+</div></header>
+<main class="{{state}}">
+  <p id="problem">{{problem}}</p>
+  <ol>
+    <li>Вставьте этот адрес в строку браузера:
+      <div class="copy"><code>chrome://extensions</code><button>Скопировать</button></div>
+    <li>Включите «Режим разработчика».
+    <li>Нажмите «Загрузить распакованное расширение». В окне выбора папки нажмите Ctrl+L, вставьте этот путь и нажмите Enter:
+      <div class="copy"><code>{{folder}}</code><button>Скопировать</button></div>
+  </ol>
+  <p class="note">Браузер разрешает добавить своё расширение только вручную. Эту папку не удаляйте: расширение работает из неё. А файл AppImage больше не нужен, обновления придут сами.</p>
+</main>
+<script>
+  for (const button of document.querySelectorAll("button")) button.onclick = async () => {
+    await navigator.clipboard.writeText(button.previousElementSibling.textContent);
+    button.textContent = "Скопировано";
+    setTimeout(() => button.textContent = "Скопировать", 1500);
+  };
+</script>
