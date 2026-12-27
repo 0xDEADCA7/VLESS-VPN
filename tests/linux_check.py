@@ -25,7 +25,8 @@ with tempfile.TemporaryDirectory(prefix="vless тест ") as home:
     tools.mkdir()
     for folder in ("/usr/bin", "/bin"):
         for tool in Path(folder).iterdir():
-            if not re.search("chrom|edge|brave|xdg", tool.name) and not (tools / tool.name).exists():
+            # tool.exists(): среди системных программ бывают ссылки в никуда.
+            if tool.exists() and not re.search("chrom|edge|brave|xdg", tool.name) and not (tools / tool.name).exists():
                 (tools / tool.name).symlink_to(tool)
     env = {"HOME": home, "PATH": str(tools), "LANG": "C.UTF-8"}
     run = lambda *a, **e: subprocess.run([image, *a], env={**env, **e}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=100)
