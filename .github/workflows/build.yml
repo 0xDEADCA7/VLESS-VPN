@@ -40,7 +40,14 @@ jobs:
         run: python tests/app_check.py
       - name: Проверить AppImage
         if: runner.os == 'Linux'
-        run: python tests/linux_check.py dist/VLESS-VPN-*.AppImage
+        # Причину ошибки видно на странице сборки без входа на GitHub.
+        run: |
+          python tests/linux_check.py dist/VLESS-VPN-*.AppImage > result.txt 2>&1 || failed=1
+          cat result.txt
+          if [ -n "$failed" ]; then
+            echo "::error::$(grep -v '^ok' result.txt | tail -c 3000 | sed 's/%/%25/g' | awk '{ printf "%s%%0A", $0 }')"
+            exit 1
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.os }}
