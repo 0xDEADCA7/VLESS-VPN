@@ -37,19 +37,18 @@ function saveCaught() {
   });
 }
 
-// Событие есть только у расширений, загруженных из папки; наше ставится именно так.
-chrome.declarativeNetRequest.onRuleMatchedDebug?.addListener(async ({ rule, request }) => {
-  const name = Object.keys(LISTS).find((n) => rule.ruleId >= LISTS[n].firstId && rule.ruleId < LISTS[n].firstId + 1000);
-  if (!name && !isPortsRule(rule.ruleId)) return; // исключение для сайта
-  const tab = request.tabId < 0 ? null : await chrome.tabs.get(request.tabId).catch(() => null);
+// Правило сработало: name это список блокировки или "ports". Вызывает rules.js.
+async function onCaught(name, url, tabId) {
+  const tab = tabId < 0 ? null : await chrome.tabs.get(tabId).catch(() => null);
   if (tab?.incognito) return;
-  const site = !name ? siteOf(tab) : tab && name === "danger" ? new URL(request.url).hostname : "";
-  if (site) notify(name ? "danger" : "ports", { key: name ? "say_danger" : "say_ports", args: { site } }, site);
+  const { hostname } = new URL(url);
+  const site = name === "ports" ? siteOf(tab) : tab && name === "danger" ? hostname : "";
+  if (site) notify(name, { key: "say_" + name, args: { site } }, site);
   // Если вкладку определить не удалось, домен не записываем: вдруг она была инкогнито.
   if (!caught.length) setTimeout(saveCaught, 1000);
   // Для портов хранится только количество: домен здесь это адрес в домашней сети.
-  caught.push(!name ? { name: "ports" } : { name, host: tab && mainDomain(new URL(request.url).hostname) });
-});
+  caught.push(name === "ports" ? { name } : { name, host: tab && mainDomain(hostname) });
+}
 
 chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
   if (msg.cmd !== "setStats") return; // сброс статистики и его отмена

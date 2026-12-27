@@ -7,7 +7,8 @@
   VLESS-VPN-x86_64.AppImage       ставит всё при первом запуске (для arm64 VLESS-VPN-aarch64.AppImage)
   update-linux-x64.tar.gz         пакет для обновления
 В обеих системах:
-  vless-vpn-extension-X.Y.Z.zip   только расширение
+  vless-vpn-extension-X.Y.Z.zip   только расширение для Chrome
+  vless-vpn-firefox-X.Y.Z.zip     только расширение для Firefox, без подписи Mozilla
   SHA256SUMS.txt                  контрольные суммы
 
 Нужны Python и Rust, в Linux ещё squashfs-tools. Сторонних пакетов Python нет.
@@ -94,6 +95,33 @@ def extension():
     return {f.relative_to(ROOT).as_posix(): f.read_bytes() for f in sorted((ROOT / "extension").rglob("*")) if f.is_file()}
 
 
+def firefox_extension():
+    """Расширение для Firefox из тех же файлов. Отличия: манифест, прокси, правила сети и одна фоновая страница."""
+    files = {name.removeprefix("extension/"): data for name, data in extension().items()}
+    source = files["background.js"].decode()
+    names = re.findall(r'"([^"]+)"', re.search(r"^importScripts\((.+?)\);", source, re.M | re.S).group(1))
+    scripts = [(ROOT / "firefox" / name).read_text("utf-8") if name in ("proxy.js", "rules.js") else files[name].decode() for name in names]
+    source = re.sub(r"^// Используют функции.+?^importScripts\(.+?\);\n", "", source, flags=re.M | re.S)
+    # Окну и страницам нужны не все фоновые файлы, лишние убираем.
+    page = files["popup.html"].decode()
+    for name in names:
+        if f'src="{name}"' not in page and not name.startswith("guards/"):
+            del files[name]
+    files |= {p.name: p.read_bytes() for p in (ROOT / "firefox").glob("blocked.*")}
+    files["background.js"] = "\n".join(f"// ---------- {name} ----------\n{text}" for name, text in zip([*names, "background.js"], [*scripts, source])).encode()
+    manifest = json.loads(files["manifest.json"])
+    del manifest["key"], manifest["minimum_chrome_version"]
+    chrome_only = ("webRequestAuthProvider", "declarativeNetRequest", "declarativeNetRequestFeedback", "contentSettings")
+    manifest["permissions"] = [p for p in manifest["permissions"] if p not in chrome_only] + ["webRequestBlocking"]
+    manifest["background"] = {"scripts": ["background.js"]}
+    manifest["web_accessible_resources"] = [{"resources": ["blocked.html"], "matches": ["<all_urls>"]}]  # иначе на неё не перенаправить
+    manifest["browser_specific_settings"] = {"gecko": {
+        "id": (ROOT / "firefox_id.txt").read_text().strip(), "strict_min_version": "128.0",
+        "data_collection_permissions": {"required": ["none"]}}}
+    files["manifest.json"] = json.dumps(manifest, ensure_ascii=False, indent=2).encode()
+    return files
+
+
 # Даты и владельцы в архивах постоянные, чтобы из одинаковых исходников получались одинаковые файлы.
 def pack_zip(files):
     data = io.BytesIO()
@@ -162,13 +190,14 @@ def main():
     for folder in (DIST, WORK):
         folder.mkdir(exist_ok=True)
 
-    built = [DIST / f"vless-vpn-extension-{VERSION}.zip", DIST / f"update-{SYSTEM}.tar.gz"]
+    built = [DIST / f"vless-vpn-extension-{VERSION}.zip", DIST / f"update-{SYSTEM}.tar.gz", DIST / f"vless-vpn-firefox-{VERSION}.zip"]
+    built[2].write_bytes(pack_zip(firefox_extension()))
     built[0].write_bytes(pack_zip({name.replace("extension", "vless-vpn-extension", 1): data for name, data in extension().items()}))
     # version.txt последним: по нему видно, что все остальные файлы на месте.
     package = {f"vless-vpn{EXE}": build_app(), f"xray{EXE}": get_xray(args.xray), **extension(), "version.txt": VERSION.encode()}
     built[1].write_bytes(pack_tar(package))
     if WINDOWS:
-        build_setup({**package, "xray-version.txt": XRAY.encode(), "extension_id.txt": (ROOT / "extension_id.txt").read_bytes()})
+        build_setup({**package, "xray-version.txt": XRAY.encode(), **{name: (ROOT / name).read_bytes() for name in ("extension_id.txt", "firefox_id.txt")}})
         built.append(DIST / "VLESS-VPN-Setup.exe")
     else:
         built.append(build_appimage(package))

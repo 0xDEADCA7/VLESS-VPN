@@ -1,5 +1,6 @@
 // Новые версии: раз в день смотрим последний выпуск на GitHub. Скачивает его и сверяет сумму приложение,
 // а ставит, когда пользователь нажмёт «Обновить».
+const RELEASES_PAGE = "https://github.com/0xDEADCA7/VLESS-VPN/releases/latest";
 const RELEASES = "https://api.github.com/repos/0xDEADCA7/VLESS-VPN/releases/latest";
 
 let updateCheck = null; // идущая проверка: вторую одновременно не начинаем
@@ -29,6 +30,9 @@ async function applyUpdate() {
   const reply = await ask({ cmd: "apply", version: release?.version ?? "" });
   if (reply.type !== "applied") throw fail(reply.code ?? "update_failed", { detail: reply.detail ?? "" });
   await chrome.storage.local.remove("release");
+  // Приложение обновило только себя. Расширение в Firefox ставят со страницы загрузки,
+  // а из каталога дополнений Mozilla он обновляет его сам.
+  if (FIREFOX) await chrome.tabs.create({ url: RELEASES_PAGE });
 }
 
 chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
@@ -36,7 +40,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
     checkUpdates().then((release) => reply({ ok: true, release }), (e) => reply({ error: describe(e) }));
   } else if (msg.cmd === "applyUpdate") {
     // Ответ должен дойти до окна раньше, чем оно закроется вместе с расширением.
-    applyUpdate().then(() => { reply({ ok: true }); setTimeout(() => chrome.runtime.reload(), 300); }, (e) => reply({ error: describe(e) }));
+    applyUpdate().then(() => { reply({ ok: true }); if (!FIREFOX) setTimeout(() => chrome.runtime.reload(), 300); }, (e) => reply({ error: describe(e) }));
   } else return;
   return true;
 });

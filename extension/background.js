@@ -1,8 +1,9 @@
 const HOST = "com.vless_ext.host";
-const LOCAL = ["<local>", "localhost", "127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"];
 
-importScripts("guards/zones.js", "link.js", "servers.js", "blocker.js", "guard.js", "stats.js",
-  "i18n.js", "notices.js", "notify.js", "health.js", "updates.js"); // используют функции этого файла
+// Используют функции этого файла. Для Firefox build.py собирает всё в один файл,
+// а proxy.js и rules.js берёт из папки firefox.
+importScripts("guards/zones.js", "link.js", "servers.js", "proxy.js", "blocker.js", "rules.js", "guard.js", "stats.js",
+  "i18n.js", "notices.js", "notify.js", "health.js", "updates.js");
 
 let port = null;        // соединение с приложением
 let session = null;     // { port, user, password, name }
@@ -10,7 +11,6 @@ let pending = null;     // идущее подключение
 let cancelled = false;  // его прервал пользователь
 let seq = 0;
 const waiting = new Map();
-const tried = new Set();
 
 // Ошибка с ключом сообщения: перевод подставляет окно (i18n.js).
 function fail(key, args) {
@@ -41,9 +41,9 @@ function openHost() {
     waiting.get(msg.seq)?.resolve(msg);
     waiting.delete(msg.seq);
   });
-  port.onDisconnect.addListener(() => {
-    const text = chrome.runtime.lastError?.message;
-    const reason = /not found/i.test(text) ? fail("host_missing")
+  port.onDisconnect.addListener(({ error }) => {
+    const text = (chrome.runtime.lastError ?? error)?.message; // error только в Firefox
+    const reason = /not found|no such native/i.test(text) ? fail("host_missing")
       : !text || /has exited/i.test(text) ? fail("host_gone") : new Error(text);
     forgetHost(reason);
     // Прокси намеренно не снимается: трафик не должен уйти напрямую незаметно.
@@ -95,69 +95,12 @@ function parseSites(text) {
     .filter(Boolean);
 }
 
-// У IP-адресов и имён без точки поддоменов нет.
-const withSubdomains = (site) => (/^[\d.]+$|^\[|^[^.]+$/.test(site) ? [site] : [site, "*." + site]);
-
-// Браузер запоминает пароль прокси после первого удачного ответа. Поэтому первый запрос через
-// новый прокси делаем сами, а остальные пока не пускаем. Иначе запрос, о котором браузер
-// расширению не сообщил, показал бы пользователю окно «Войти» с именем и паролем.
-const FIRST = "vless-ext.invalid"; // на этот адрес отвечает сам Xray, см. build_config в links.py
-async function teachPassword() {
-  const current = session;
-  const { levelOfControl } = await chrome.proxy.settings.get({});
-  // При смене сервера напрямую ничего уйти не должно, при включении всё и так шло напрямую.
-  const rest = levelOfControl === "controlled_by_this_extension" ? "PROXY 127.0.0.1:1" : "DIRECT";
-  const data = `function FindProxyForURL(url, host) { return host === "${FIRST}" ? "PROXY 127.0.0.1:${current.port}" : "${rest}"; }`;
-  await chrome.proxy.settings.set({ value: { mode: "pac_script", pacScript: { mandatory: true, data } }, scope: "regular" });
-  // Новые настройки доходят до сети не мгновенно.
-  for (let i = 0; i < 20 && session === current && !current.learned; i++) {
-    const request = fetch(`http://${FIRST}/`, { mode: "no-cors", cache: "no-store", signal: AbortSignal.timeout(2000) }).catch(() => {});
-    // Ответа ждать не нужно, хватит того, что браузер получил пароль.
-    const passed = new Promise((done) => { current.onLearned = () => setTimeout(done, 150); });
-    await Promise.race([request, passed]);
-    if (!current.learned) await new Promise((done) => setTimeout(done, 50));
-  }
-}
-
-// mode: "all" все сайты через VPN, "list" только sites, "except" все, кроме direct.
-async function applyProxy() {
-  const { mode = "all", sites, direct } = await chrome.storage.local.get(["mode", "sites", "direct"]);
-  let value;
-  if (mode === "list") {
-    const list = JSON.stringify(parseSites(sites));
-    value = {
-      mode: "pac_script",
-      pacScript: {
-        mandatory: true,
-        data: `function FindProxyForURL(url, host) {
-          var list = ${list};
-          host = host.toLowerCase();
-          for (var i = 0; i < list.length; i++) {
-            if (host === list[i] || dnsDomainIs(host, "." + list[i])) return "PROXY 127.0.0.1:${session.port}";
-          }
-          return "DIRECT";
-        }`,
-      },
-    };
-  } else {
-    value = {
-      mode: "fixed_servers",
-      rules: {
-        singleProxy: { scheme: "http", host: "127.0.0.1", port: session.port },
-        bypassList: mode === "except" ? [...LOCAL, ...parseSites(direct).flatMap(withSubdomains)] : LOCAL,
-      },
-    };
-  }
-  await chrome.proxy.settings.set({ value, scope: "regular" });
-  await applyWebRtc();
-}
-
 // WebRTC может раскрыть настоящий IP. При включённом VPN закрыт всегда,
 // без него по переключателю на вкладке «Безопасность».
 async function applyWebRtc(wanted) {
   const { enabled, guard } = await chrome.storage.local.get(["enabled", "guard"]);
   const policy = chrome.privacy.network.webRTCIPHandlingPolicy;
-  if (enabled || (wanted ?? guard?.webrtc)) await policy.set({ value: "disable_non_proxied_udp" });
+  if (enabled || (wanted ?? guard?.webrtc)) await policy.set({ value: WEBRTC_CLOSED });
   else await policy.clear({});
 }
 
@@ -183,14 +126,12 @@ function connect() {
       if (reply.type !== "started") throw fail(reply.code, { detail: reply.detail });
       stopIfCancelled();
       session = reply;
-      await teachPassword();
+      await prepareProxy();
       stopIfCancelled();
       if (!session) return; // Xray упал, об этом уже сообщено
       await applyProxy();
-      const { levelOfControl } = await chrome.proxy.settings.get({});
-      if (levelOfControl !== "controlled_by_this_extension") {
-        throw fail("proxy_taken");
-      }
+      await applyWebRtc();
+      if (await proxyTaken()) throw fail("proxy_taken");
       stopIfCancelled();
       const test = await ask({ cmd: "check" });
       await patchServer(server.id, test.ok
@@ -209,7 +150,7 @@ function connect() {
 async function disconnect() {
   await chrome.storage.local.set({ enabled: false });
   await cancelConnect();
-  await chrome.proxy.settings.clear({ scope: "regular" });
+  await clearProxy();
   await applyWebRtc();
   closeHost();
   await setStatus("off");
@@ -247,28 +188,9 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
   return true;
 });
 
-function onProxyAuth(details, done) {
-  const answer = async () => {
-    if (!details.isProxy || details.challenger.host !== "127.0.0.1") return {};
-    if (session?.port !== details.challenger.port) await pending;
-    if (!session || details.challenger.port !== session.port) return { cancel: true };
-    if (tried.has(details.requestId)) return { cancel: true };
-    tried.add(details.requestId);
-    session.learned = true;
-    session.onLearned?.();
-    return { authCredentials: { username: session.user, password: session.password } };
-  };
-  answer().then(done);
-}
-chrome.webRequest.onAuthRequired.addListener(onProxyAuth, { urls: ["<all_urls>"] }, ["asyncBlocking"]);
-
-const forget = (d) => tried.delete(d.requestId);
-chrome.webRequest.onCompleted.addListener(forget, { urls: ["<all_urls>"] });
-chrome.webRequest.onErrorOccurred.addListener(forget, { urls: ["<all_urls>"] });
-
 // После перезапуска браузера или фонового процесса восстанавливаем соединение.
 // Пустой onStartup нужен, чтобы браузер разбудил фоновый процесс при запуске.
 chrome.runtime.onStartup.addListener(() => {});
-chrome.storage.local.get("enabled").then(({ enabled }) => {
-  if (enabled) connect();
+const started = chrome.storage.local.get("enabled").then(({ enabled }) => {
+  if (enabled) connect(); // не ждём: started значит только, что подключение началось
 });

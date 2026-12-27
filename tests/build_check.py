@@ -6,7 +6,7 @@ root = Path(__file__).resolve().parents[1]
 
 def build(target):
     scripts = ""
-    for name in ("link.js", "servers.js", "background.js"):
+    for name in ("link.js", "servers.js", "proxy.js", "background.js"):
         code = (root / "extension" / name).read_text("utf-8").replace("</script", "<\\/script")
         scripts += "<script>\n" + code + "\n</script>\n"
     page = (root / "tests/browser_check.html").read_text("utf-8")

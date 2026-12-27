@@ -31,7 +31,8 @@ async function noticeStatus({ state, message }) {
   if (failed === fallen) return;
   await chrome.storage.session.set({ fallen: failed });
   // Окно открыто: пользователь и так всё видит.
-  if ((await chrome.runtime.getContexts({ contextTypes: ["POPUP"] })).length) return;
+  const open = FIREFOX ? chrome.extension.getViews({ type: "popup" }) : await chrome.runtime.getContexts({ contextTypes: ["POPUP"] });
+  if (open.length) return;
   if (failed) {
     // Подробности Xray длинные и на английском, они есть в окне.
     const reason = { ...message, args: { ...message?.args, detail: "" } };

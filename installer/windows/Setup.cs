@@ -51,6 +51,8 @@ public static class Machine {
     static readonly string[] Makers = { @"Google\Chrome", @"Microsoft\Edge", "Chromium" };
     public static IEnumerable<string> Keys { get { return Makers.Select(b => @"Software\" + b + @"\NativeMessagingHosts\" + HostName); } }
 
+    public const string FirefoxKey = @"Software\Mozilla\NativeMessagingHosts\" + HostName;
+
     public static Result Run(string file, string args, int seconds, byte[] input = null) {
         var result = new Result();
         var info = new ProcessStartInfo(file, args) {
@@ -146,12 +148,8 @@ public class Installer : IDisposable {
             Directory.CreateDirectory(Path.GetDirectoryName(target));
             File.Copy(file, target, true);
         }
-        // Браузер находит приложение по этому описанию.
-        var manifest = Path.Combine(Machine.Target, Machine.HostName + ".json");
-        var id = File.ReadAllText(Path.Combine(Folder, "extension_id.txt")).Trim();
-        File.WriteAllText(manifest, "{\n  \"name\": \"" + Machine.HostName + "\",\n  \"description\": \"VLESS VPN\",\n  \"path\": \"" + Machine.App.Replace(@"\", @"\\")
-            + "\",\n  \"type\": \"stdio\",\n  \"allowed_origins\": [\"chrome-extension://" + id + "/\"]\n}\n", new UTF8Encoding(false));
-        foreach (var name in Machine.Keys) using (var key = Registry.CurrentUser.CreateSubKey(name)) key.SetValue("", manifest);
+        Describe(Machine.HostName + ".json", "allowed_origins", "chrome-extension://" + Id("extension_id.txt") + "/", Machine.Keys);
+        Describe(Machine.HostName + ".firefox.json", "allowed_extensions", Id("firefox_id.txt"), new[] { Machine.FirefoxKey });
         // До версии 0.13 вместо приложения был скрипт на Python.
         foreach (var name in new[] { "host.bat", "host.py", "links.py" }) File.Delete(Path.Combine(Machine.Target, name));
         File.WriteAllText(Path.Combine(Machine.Target, "version.txt"), OwnVersion);
@@ -160,6 +158,16 @@ public class Installer : IDisposable {
         var question = Encoding.UTF8.GetBytes("{\"cmd\":\"stop\"}");
         var answer = Machine.Run(Machine.App, "", 15, BitConverter.GetBytes(question.Length).Concat(question).ToArray());
         return answer.Out.Contains("\"stopped\"") ? "" : "Приложение не запускается. Возможно, его заблокировал антивирус.";
+    }
+
+    string Id(string file) { return File.ReadAllText(Path.Combine(Folder, file)).Trim(); }
+
+    // Браузер находит приложение по этому описанию. У Firefox оно своё.
+    static void Describe(string file, string allowed, string id, IEnumerable<string> keys) {
+        var manifest = Path.Combine(Machine.Target, file);
+        File.WriteAllText(manifest, "{\n  \"name\": \"" + Machine.HostName + "\",\n  \"description\": \"VLESS VPN\",\n  \"path\": \"" + Machine.App.Replace(@"\", @"\\")
+            + "\",\n  \"type\": \"stdio\",\n  \"" + allowed + "\": [\"" + id + "\"]\n}\n", new UTF8Encoding(false));
+        foreach (var name in keys) using (var key = Registry.CurrentUser.CreateSubKey(name)) key.SetValue("", manifest);
     }
 
     const string Busy = "VPN сейчас работает. Выключите VPN в расширении и нажмите «Установить» снова.";
@@ -173,7 +181,7 @@ public class Installer : IDisposable {
     }
 
     public string Uninstall() {
-        foreach (var name in Machine.Keys) Registry.CurrentUser.DeleteSubKeyTree(name, false);
+        foreach (var name in Machine.Keys.Concat(new[] { Machine.FirefoxKey })) Registry.CurrentUser.DeleteSubKeyTree(name, false);
         try { if (Directory.Exists(Machine.Target)) Directory.Delete(Machine.Target, true); return ""; }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }

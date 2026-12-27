@@ -55,7 +55,7 @@ fn start(link: &str) -> Result<Value, AppError> {
     *lock(&CORE) = Some(core.clone());
     let reply = json!({
         "type": "started", "port": core.proxy.port, "user": core.proxy.user, "password": core.proxy.password,
-        "insecure": core.server.open, "bypass": core.server.bypass,
+        "insecure": core.server.open, "bypass": core.server.bypass, "socks": true,
     });
     thread::spawn(move || {
         while !core.exited() {

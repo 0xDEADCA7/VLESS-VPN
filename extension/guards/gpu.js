@@ -10,6 +10,13 @@
       : mac ? "ANGLE (Apple, ANGLE Metal Renderer: Apple M1, Unspecified Version)"
         : "ANGLE (Intel, Mesa Intel(R) UHD Graphics 630 (CFL GT2), OpenGL 4.6)",
   };
+  if (navigator.userAgent.includes("Firefox/")) {
+    // Firefox называет не саму видеокарту, а похожую из короткого списка.
+    answers[RENDERER] = windows ? "ANGLE (Intel, Intel(R) HD Graphics 400 Direct3D11 vs_5_0 ps_5_0), or similar"
+      : mac ? "Apple M1, or similar" : "Intel(R) HD Graphics 400, or similar";
+    answers[VENDOR] = mac ? "Apple" : windows ? "Google Inc. (Intel)" : "Intel";
+    answers[0x1F01] = answers[RENDERER]; // обычный RENDERER у Firefox отвечает то же самое
+  }
   for (const GL of [globalThis.WebGLRenderingContext, globalThis.WebGL2RenderingContext]) {
     if (!GL) continue;
     GL.prototype.getParameter = new Proxy(GL.prototype.getParameter, {

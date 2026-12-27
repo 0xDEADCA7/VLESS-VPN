@@ -71,7 +71,7 @@ try:
 
     got = visit("e.test", f"fetch('http://127.0.0.1:{PORT}/', {{mode: 'no-cors'}}).then(() => 1, () => fetch('http://192.168.77.1/', {{mode: 'no-cors'}}).then(() => 1, () => 0))")
     check("сканирование портов: одно сообщение", len(got) == 1 and got[0][0] == "Сайт сканирует порты" and "e.test" in got[0][1], got)
-    background.js("setRules('danger', makeRules('danger', ['evil.test']))")
+    background.js("setRules('danger', ['evil.test'])")
     got = visit("f.test", "fetch('http://evil.test/', {mode: 'no-cors'}).then(() => 1, () => 0)")
     check("опасный сайт", len(got) == 1 and "evil.test" in got[0][1], got)
 
@@ -109,7 +109,7 @@ try:
     check("отпечатки: выключены, скрипт слежения снят", visit("g.test", CANVAS % (300, 60, TEXT, "c.toDataURL()")) == []
           and background.js("chrome.scripting.getRegisteredContentScripts().then(s => s.map(x => x.id + x.js.length).join())") == "prints2")
     popup.js("document.getElementById('notice-prints').click(); document.querySelector('input[name=lang][value=en]').click()")
-    time.sleep(0.4)
+    time.sleep(1)
     got = visit("h.test", CANVAS % (300, 60, TEXT, "c.toDataURL()"))
     check("язык уведомлений меняется вместе с окном", len(got) == 1 and got[0][0] == "Site takes a fingerprint", got)
 

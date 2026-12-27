@@ -1,0 +1,6 @@
+body { width: auto; height: auto; min-height: 100vh; justify-content: center; overflow: auto; }
+main { width: 100%; max-width: 520px; margin: auto; padding: 32px 24px; }
+#text { margin: 12px 0 28px; font-size: 17px; overflow-wrap: anywhere; }
+button { display: block; width: 100%; padding: 14px 20px; border: 0; border-radius: 26px; font: 600 16px/1.4 var(--font); cursor: pointer; }
+#back { background: var(--blue); color: var(--on); }
+#open { margin-top: 8px; background: none; color: var(--accent); }

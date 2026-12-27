@@ -61,6 +61,8 @@ class Tab:
 
 
 def launch(chrome, profile, rules, lang, extension=ROOT / "extension"):
+    # Firefox этих параметров не понимает и открыл бы настоящий профиль пользователя.
+    if "firefox" in Path(chrome).name.lower(): raise ValueError("для Firefox запуск в firefox.py")
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]
     p = subprocess.Popen([
@@ -94,3 +96,8 @@ def launch(chrome, profile, rules, lang, extension=ROOT / "extension"):
             time.sleep(0.25)
     p.kill()
     raise RuntimeError("Chromium не запустился")
+
+
+FIREFOX = len(sys.argv) > 1 and "firefox" in Path(sys.argv[1]).name.lower()
+if FIREFOX:  # те же проверки в Firefox
+    from firefox import POPUP, launch

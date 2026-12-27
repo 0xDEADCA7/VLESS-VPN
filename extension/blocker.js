@@ -1,14 +1,12 @@
 // Блокировка рекламы и опасных сайтов по спискам доменов.
-// Правила исполняет сам браузер (declarativeNetRequest), поэтому блокировка
-// работает и при выключенном VPN, и переживает перезапуск.
+// Сами правила в rules.js (для Firefox в firefox/rules.js). Блокировка работает и при
+// выключенном VPN, и переживает перезапуск.
 const HAGEZI = "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/";
 const LISTS = {
   ads: { url: HAGEZI + "multi-onlydomains.txt", firstId: 1000 },
   danger: { url: HAGEZI + "tif.mini-onlydomains.txt", firstId: 2000, pages: true },
   custom: { firstId: 3000, pages: true },
 };
-const ALLOW_ID = 1;
-const PER_RULE = 5000;       // доменов в одном правиле
 const MAX_DOMAINS = 500000;  // в одном списке
 const MAX_BYTES = 30e6;
 const DAY = 24 * 60 * 60 * 1000;
@@ -27,25 +25,6 @@ function parseList(text) {
     if (DOMAIN.test(line) && line !== "localhost.localdomain") domains.add(line);
   }
   return [...domains];
-}
-
-function makeRules(name, domains) {
-  const { firstId, pages } = LISTS[name];
-  const rules = [];
-  for (let i = 0; i < domains.length; i += PER_RULE) {
-    const condition = { requestDomains: domains.slice(i, i + PER_RULE) };
-    // Без этого браузер блокирует только содержимое страниц, но не переход на сам сайт.
-    if (pages) condition.resourceTypes = Object.values(chrome.declarativeNetRequest.ResourceType);
-    rules.push({ id: firstId + rules.length, priority: 1, action: { type: "block" }, condition });
-  }
-  return rules;
-}
-
-async function setRules(name, rules) {
-  const { firstId } = LISTS[name];
-  const current = await chrome.declarativeNetRequest.getDynamicRules();
-  const old = current.map((r) => r.id).filter((id) => id >= firstId && id < firstId + 1000);
-  await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds: old, addRules: rules });
 }
 
 async function download(url) {
@@ -77,7 +56,7 @@ async function refresh(name, force) {
     if (!force && info?.url === url && !info.error && Date.now() - info.updated < DAY) return;
     try {
       const domains = await download(url);
-      await setRules(name, makeRules(name, domains));
+      await setRules(name, domains);
       state.info[name] = { url, count: domains.length, updated: Date.now() };
     } catch (e) {
       // Прежние правила этого же списка остаются, чужие убираем.
@@ -86,17 +65,6 @@ async function refresh(name, force) {
     }
   }
   await chrome.storage.local.set({ blocker: state });
-}
-
-async function applyAllowed(allowed) {
-  // Правило разрешает всё содержимое страницы, открытой на этом сайте.
-  const rule = {
-    id: ALLOW_ID, priority: 2, action: { type: "allowAllRequests" },
-    condition: { requestDomains: allowed, resourceTypes: ["main_frame"] },
-  };
-  await chrome.declarativeNetRequest.updateDynamicRules({
-    removeRuleIds: [ALLOW_ID], addRules: allowed.length ? [rule] : [],
-  });
 }
 
 // Все изменения идут по очереди, чтобы не затирать друг друга.

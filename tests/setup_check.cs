@@ -116,8 +116,12 @@ static class Check {
             p.Kill(); p.WaitForExit();
         }
 
+        using (var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(Machine.FirefoxKey)) {
+            var text = key == null ? "" : File.ReadAllText((string)key.GetValue(""));
+            Say("Firefox найдёт приложение", text.Contains("\"allowed_extensions\": [\"vless-vpn@0xdeadca7\"]") && text.Contains(Machine.App.Replace(@"\", @"\\")), text);
+        }
         Wait(w.Uninstall());
-        Say("удалено без остатка", !Directory.Exists(Machine.Target) && Machine.Host() == "" && Text(w, "Subtitle").StartsWith("Удалено"), Text(w, "Problem"));
+        Say("удалено без остатка", !Directory.Exists(Machine.Target) && Machine.Host() == "" && Microsoft.Win32.Registry.CurrentUser.OpenSubKey(Machine.FirefoxKey) == null && Text(w, "Subtitle").StartsWith("Удалено"), Text(w, "Problem"));
         foreach (var x in windows) x.Close();
         installer.Dispose();
         Say("временная папка убрана", !Directory.Exists(installer.Folder));

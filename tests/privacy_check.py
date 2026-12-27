@@ -6,7 +6,7 @@
 import http.server, json, re, shutil, sys, tempfile, threading, time
 from pathlib import Path
 
-from chromium import POPUP, check, failed, launch
+from chromium import FIREFOX, POPUP, check, failed, launch
 
 seen = []
 
@@ -65,20 +65,21 @@ try:
     allow = lambda site, on: popup.js(f"chrome.runtime.sendMessage({{cmd: 'allowSite', site: '{site}', allow: {str(on).lower()}}})")
 
     # --- WebRTC ---
+    CLOSED = "proxy_only" if FIREFOX else "disable_non_proxied_udp"
     policy = "chrome.privacy.network.webRTCIPHandlingPolicy.get({}).then(x => x.value)"
-    ICE = """new Promise(r => { const p = new RTCPeerConnection(), c = []; p.createDataChannel('x'); p.onicecandidate = e => e.candidate ? c.push(e.candidate.candidate) : r(c.length); p.createOffer().then(o => p.setLocalDescription(o)); setTimeout(() => r(c.length), 3000) })"""
+    ICE = """new Promise(r => { const p = new RTCPeerConnection(), c = []; p.createDataChannel('x'); p.onicecandidate = e => e.candidate ? e.candidate.candidate && c.push(e.candidate.candidate) : r(c.length); p.createOffer().then(o => p.setLocalDescription(o)); setTimeout(() => r(c.length), 3000) })"""
     page.go("http://news.test/")
     before = page.js(ICE)
     answer = guard(webrtc=True)
     page.go("http://news.test/")
     after = page.js(ICE)
-    check("WebRTC закрывается", answer == "ok" and popup.js(policy) == "disable_non_proxied_udp" and before > 0 and after == 0, [answer, before, after])
+    check("WebRTC закрывается", answer == "ok" and popup.js(policy) == CLOSED and before > 0 and after == 0, [answer, before, after])
     background.js("disconnect()")
-    check("выключение VPN не открывает WebRTC", popup.js(policy) == "disable_non_proxied_udp")
+    check("выключение VPN не открывает WebRTC", popup.js(policy) == CLOSED)
     guard(webrtc=False)
     popup.js("chrome.storage.local.set({enabled: true})"); background.js("applyWebRtc()")
     with_vpn = popup.js(policy); background.js("disconnect()")
-    check("с VPN закрыт и без переключателя, после VPN открыт", [with_vpn, popup.js(policy)] == ["disable_non_proxied_udp", "default"], with_vpn)
+    check("с VPN закрыт и без переключателя, после VPN открыт", [with_vpn, popup.js(policy)] == [CLOSED, "default"], with_vpn)
     check("WebRTC возвращается", popup.js(policy) == "default")
 
     # --- Ссылки ---
@@ -105,12 +106,14 @@ try:
     check("без защиты сторонние cookie ходят", third_party() == "k=1")
     answer = guard(cookies=True)
     check("сторонние cookie закрыты", answer == "ok" and third_party() == "", [answer, seen])
+    if FIREFOX: page.go(f"http://b.localhost:{PORT}/set", 0.4)  # cookie из чужой страницы он и так хранит отдельно
     seen.clear(); page.go(f"http://b.localhost:{PORT}/own", 0.4)
     check("свои cookie сайта работают", seen[0][2] == "k=1", seen)
-    allow("a.localhost", True)
-    check("исключение действует на cookie", third_party() == "k=1" and third_party("c.localhost") == "", seen)
-    allow("a.localhost", False)
-    check("исключение для cookie снято", third_party() == "")
+    if not FIREFOX:  # у него эта настройка одна на все сайты
+        allow("a.localhost", True)
+        check("исключение действует на cookie", third_party() == "k=1" and third_party("c.localhost") == "", seen)
+        allow("a.localhost", False)
+        check("исключение для cookie снято", third_party() == "")
     guard(cookies=False)
     check("сторонние cookie возвращаются", third_party() == "k=1")
 

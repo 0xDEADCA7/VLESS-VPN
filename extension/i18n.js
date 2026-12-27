@@ -57,12 +57,13 @@ const MESSAGES = {
     guard_on: "Защита включена", guard_off: "Защита выключена", guard_count: "Работает {count} из {total}",
     turn_all_on: "Включить всё", turn_all_off: "Выключить всё",
     incognito_title: "Инкогнито идёт мимо VPN", incognito_hint: "Нажмите и включите «Разрешить использование в режиме инкогнито»",
+    incognito_title_firefox: "Приватные окна идут мимо VPN", incognito_hint_firefox: "Откройте about:addons, выберите VLESS VPN и разрешите запуск в приватных окнах",
     guard_ports: "Сканирование портов", ports_hint: "Закрыты ваш компьютер и домашняя сеть",
     ports_stopped: "Остановлено попыток за неделю: {n}",
     group_network: "Сеть", group_prints: "Отпечатки",
     guard_webrtc: "Утечка IP через WebRTC", webrtc_hint: "С VPN закрыта всегда, здесь и без него",
     guard_links: "Метки в ссылках", links_hint: "Убирает utm_source, fbclid, gclid и другие",
-    guard_cookies: "Сторонние cookie", cookies_hint: "Рекламные сети не узнают вас на сайтах",
+    guard_cookies: "Сторонние cookie", cookies_hint: "Рекламные сети не узнают вас на сайтах", cookies_hint_firefox: "На всех сайтах, исключения не действуют",
     guard_timezone: "Часовой пояс", timezone_hint: "По стране сервера, когда VPN включён",
     timezone_now: "Сайты видят {zone}", timezone_unknown: "Страна сервера неизвестна, пояс настоящий",
     guard_canvas: "Отпечаток Canvas", canvas_hint: "2D, WebGL, OffscreenCanvas и текст",
@@ -78,6 +79,7 @@ const MESSAGES = {
     notice_update: "Вышло обновление", hint_update: "Когда новая версия появилась на GitHub", say_update: "Версия {version}. Откройте окно расширения, чтобы обновить.",
     update: "Расширение обновлено", apply: "Применить",
     no_worker: "Расширение не ответило. Перезагрузите его на странице chrome://extensions.",
+    no_worker_firefox: "Расширение не ответило. Выключите и включите его на странице about:addons.",
     domains: { one: "{n} домен", few: "{n} домена", other: "{n} доменов" },
     loading: "Загружаю список…", removing: "Отключаю…",
     list_error: "Не загрузился: {error}", list_error_kept: "Не обновился: {error}. Работает прежний список.",
@@ -93,6 +95,10 @@ const MESSAGES = {
     no_answer: "Сервер не отвечает ({error}).",
     no_cert: "Сервер не отвечает ({error}). Возможно, у него непроверяемый сертификат: попросите ссылку с pinSHA256.",
     privacy_taken: "Этой настройкой управляет другое расширение или политика. Отключите его.",
+    blocked_title: "Опасный сайт закрыт", blocked_text: "{site} есть в списке опасных: вирусы, фишинг или мошенники.",
+    blocked_back: "Назад", blocked_open: "Всё равно открыть",
+    no_access: "Firefox не дал расширению доступ к сайтам. Откройте about:addons, выберите VLESS VPN и включите разрешения.",
+    app_old: "Приложение старое и с Firefox не работает. Запустите новый установщик.",
     proxy_taken: "Прокси управляет другое расширение или политика. Отключите его.",
     host_missing: "Приложение не установлено. Запустите установщик.",
     host_gone: "Приложение отключилось.", core_exited: "Xray неожиданно завершился. {detail}",
@@ -162,12 +168,13 @@ const MESSAGES = {
     guard_on: "Protection is on", guard_off: "Protection is off", guard_count: "{count} of {total} active",
     turn_all_on: "Turn all on", turn_all_off: "Turn all off",
     incognito_title: "Incognito bypasses the VPN", incognito_hint: "Click and turn on \"Allow in Incognito\"",
+    incognito_title_firefox: "Private windows bypass the VPN", incognito_hint_firefox: "Open about:addons, choose VLESS VPN and allow it in private windows",
     guard_ports: "Port scanning", ports_hint: "Your computer and home network are closed",
     ports_stopped: "Attempts stopped this week: {n}",
     group_network: "Network", group_prints: "Fingerprints",
     guard_webrtc: "WebRTC IP leak", webrtc_hint: "Always closed with VPN, here also without it",
     guard_links: "Tracking tags in links", links_hint: "Removes utm_source, fbclid, gclid and more",
-    guard_cookies: "Third-party cookies", cookies_hint: "Ad networks can't follow you across sites",
+    guard_cookies: "Third-party cookies", cookies_hint: "Ad networks can't follow you across sites", cookies_hint_firefox: "On all sites, exceptions don't apply",
     guard_timezone: "Time zone", timezone_hint: "Matches the server country while VPN is on",
     timezone_now: "Sites see {zone}", timezone_unknown: "Server country unknown, zone is real",
     guard_canvas: "Canvas fingerprint", canvas_hint: "2D, WebGL, OffscreenCanvas and text",
@@ -183,6 +190,7 @@ const MESSAGES = {
     notice_update: "Update available", hint_update: "When a new version appears on GitHub", say_update: "Version {version}. Open the extension window to update.",
     update: "The extension was updated", apply: "Apply",
     no_worker: "The extension didn't respond. Reload it at chrome://extensions.",
+    no_worker_firefox: "The extension didn't respond. Turn it off and on at about:addons.",
     domains: { one: "{n} domain", other: "{n} domains" },
     loading: "Loading the list…", removing: "Turning off…",
     list_error: "Couldn't load: {error}", list_error_kept: "Couldn't update: {error}. The previous list is still in use.",
@@ -198,6 +206,10 @@ const MESSAGES = {
     no_answer: "The server isn't responding ({error}).",
     no_cert: "The server isn't responding ({error}). Its certificate may be unverifiable: ask for a link with pinSHA256.",
     privacy_taken: "Another extension or a policy controls this setting. Turn it off.",
+    blocked_title: "Dangerous site blocked", blocked_text: "{site} is on the dangerous sites list: malware, phishing or scams.",
+    blocked_back: "Go back", blocked_open: "Open anyway",
+    no_access: "Firefox didn't give the extension access to sites. Open about:addons, choose VLESS VPN and turn on its permissions.",
+    app_old: "This app version is too old for Firefox. Run the new installer.",
     proxy_taken: "Another extension or a policy controls the proxy. Turn it off.",
     host_missing: "The app isn't installed. Run the installer.",
     host_gone: "The app disconnected.", core_exited: "Xray stopped unexpectedly. {detail}",
@@ -214,12 +226,13 @@ const MESSAGES = {
 };
 
 let lang = "en";
+const FIREFOX = location.protocol === "moz-extension:"; // часть текстов у него своя, с окончанием _firefox
 
 // Принимает ключ или сообщение { key, args }; аргументы сами могут быть сообщениями.
 function t(message, args) {
   if (!message) return "";
   if (typeof message === "object") return t(message.key, message.args);
-  let text = MESSAGES[lang][message];
+  let text = (FIREFOX && MESSAGES[lang][message + "_firefox"]) || MESSAGES[lang][message];
   if (text === undefined) return message;
   if (typeof text === "object") {
     text = text[new Intl.PluralRules(lang).select(args.n)] ?? text.other;

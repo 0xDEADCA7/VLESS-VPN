@@ -382,8 +382,8 @@ pub fn build_config(server: &Server, port: u16, user: &str, password: &str) -> V
     let mut config = json!({
         "log": {"loglevel": "warning"},
         "inbounds": [{
-            "listen": "127.0.0.1", "port": port, "protocol": "http",
-            "settings": {"accounts": [{"user": user, "pass": password}]},
+            "listen": "127.0.0.1", "port": port, "protocol": "mixed", // Chrome подключается как к HTTP-прокси, Firefox как к SOCKS5
+            "settings": {"auth": "password", "accounts": [{"user": user, "pass": password}]},
         }],
         "outbounds": [server.outbound, {"tag": "own", "protocol": "freedom", "settings": {"redirect": "127.0.0.1:1"}}],
         // Первый запрос расширения, чтобы браузер запомнил пароль: на сервер он не уходит, Xray сразу его закрывает.

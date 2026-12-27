@@ -48,6 +48,17 @@ jobs:
             echo "::error::$(grep -v '^ok' result.txt | tail -c 3000 | sed 's/%/%25/g' | awk '{ printf "%s%%0A", $0 }')"
             exit 1
           fi
+      - name: Проверить Firefox с приложением
+        # На машинах с ARM его нет.
+        if: runner.os == 'Linux'
+        run: |
+          firefox=$(command -v firefox) || exit 0
+          python tests/firefox_linux.py dist/VLESS-VPN-*.AppImage "$firefox" > result.txt 2>&1 || failed=1
+          cat result.txt
+          if [ -n "$failed" ]; then
+            echo "::error::$(grep -v '^ok' result.txt | tail -c 3000 | sed 's/%/%25/g' | awk '{ printf "%s%%0A", $0 }')"
+            exit 1
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.os }}

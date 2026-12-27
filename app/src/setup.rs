@@ -20,6 +20,7 @@ const BROWSERS: [&str; 6] = ["google-chrome", "google-chrome-stable", "chromium"
 struct Places {
     target: PathBuf,
     config: PathBuf,
+    firefox: PathBuf,
 }
 
 fn places() -> io::Result<Places> {
@@ -28,6 +29,7 @@ fn places() -> io::Result<Places> {
     Ok(Places {
         target: absolute("XDG_DATA_HOME").unwrap_or_else(|| home.join(".local/share")).join("vless-ext"),
         config: absolute("XDG_CONFIG_HOME").unwrap_or_else(|| home.join(".config")),
+        firefox: home.join(".mozilla/native-messaging-hosts"),
     })
 }
 
@@ -122,16 +124,21 @@ fn install(places: &Places) -> io::Result<(String, bool)> {
         }
         works()?;
     }
-    let manifest = json!({
-        "name": HOST.trim_end_matches(".json"), "description": "VLESS VPN", "path": app.to_string_lossy(), "type": "stdio",
-        "allowed_origins": [format!("chrome-extension://{}/", include_str!("../../extension_id.txt").trim())],
-    });
+    let origin = format!("chrome-extension://{}/", include_str!("../../extension_id.txt").trim());
     for browser in CONFIGS {
-        let hosts = places.config.join(browser).join("NativeMessagingHosts");
-        fs::create_dir_all(&hosts)?;
-        fs::write(hosts.join(HOST), format!("{manifest:#}\n"))?;
+        describe(&places.config.join(browser).join("NativeMessagingHosts"), &app, "allowed_origins", &origin)?;
     }
+    describe(&places.firefox, &app, "allowed_extensions", include_str!("../../firefox_id.txt").trim())?;
     Ok((before, !ready))
+}
+
+/// По этому описанию браузер находит приложение.
+fn describe(folder: &Path, app: &Path, allowed: &str, id: &str) -> io::Result<()> {
+    let manifest = json!({
+        "name": HOST.trim_end_matches(".json"), "description": "VLESS VPN", "path": app.to_string_lossy(), "type": "stdio", allowed: [id],
+    });
+    fs::create_dir_all(folder)?;
+    fs::write(folder.join(HOST), format!("{manifest:#}\n"))
 }
 
 fn copy(from: &Path, to: &Path) -> io::Result<()> {
@@ -166,6 +173,7 @@ fn uninstall(places: &Places) -> io::Result<()> {
     for browser in CONFIGS {
         absent(fs::remove_file(places.config.join(browser).join("NativeMessagingHosts").join(HOST)))?;
     }
+    absent(fs::remove_file(places.firefox.join(HOST)))?;
     absent(fs::remove_dir_all(&places.target))
 }
 

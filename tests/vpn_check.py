@@ -7,7 +7,7 @@ import http.server, json, os, shutil, struct, subprocess, sys, tempfile, threadi
 from pathlib import Path
 
 from build_check import build
-from chromium import POPUP, ROOT, check, failed, launch
+from chromium import FIREFOX, POPUP, ROOT, check, failed, launch
 from helper import helper
 import socket
 
@@ -21,7 +21,7 @@ def site():
 
     class Handler(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
-            seen.append(self.headers["Host"])
+            seen.append(self.headers["Host"].split(":")[0])
             self.send_response(200)
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
@@ -159,15 +159,22 @@ try:
     state = "document.body.classList.contains('%s')"
     popup.js("document.getElementById('toggle').click()")
     check("VPN включился", wait(popup, state % "on"), popup.js("document.getElementById('detail').textContent"))
-    # До первого сайта: браузер уже знает пароль, даже если расширение ему не ответит: окна «Войти» быть не должно.
-    worker().js("chrome.webRequest.onAuthRequired.removeListener(onProxyAuth)")
-    silent_page = new_tab()
-    silent_page.s.settimeout(6)
-    try: got = visit(silent_page, "quiet.test")
-    except TimeoutError: got = "браузер спросил пароль"
-    check("пароль известен браузеру заранее", got == "tunnel", got)
-    worker().js("chrome.webRequest.onAuthRequired.addListener(onProxyAuth, {urls: ['<all_urls>']}, ['asyncBlocking'])")
+    if not FIREFOX:  # он ходит через SOCKS и паролей не спрашивает
+        # До первого сайта: браузер уже знает пароль, даже если расширение ему не ответит: окна «Войти» быть не должно.
+        worker().js("chrome.webRequest.onAuthRequired.removeListener(onProxyAuth)")
+        silent_page = new_tab()
+        silent_page.s.settimeout(6)
+        try: got = visit(silent_page, "quiet.test")
+        except TimeoutError: got = "браузер спросил пароль"
+        check("пароль известен браузеру заранее", got == "tunnel", got)
+        worker().js("chrome.webRequest.onAuthRequired.addListener(onProxyAuth, {urls: ['<all_urls>']}, ['asyncBlocking'])")
     check("сайт открылся через VPN", visit(page) == "tunnel")
+
+    if FIREFOX:  # прокси выбирает само расширение: без приложения и при ошибке сайты должны быть закрыты
+        code = "globalThis.kept ??= session; session = %s; 0"
+        gone = [worker().js(code % x) or visit(page) for x in ("null", f"{{...session, port: {free_port()}}}", "{get port() { throw 1 }}")]
+        worker().js("session = kept; 0")
+        check("приложение пропало: мимо VPN ничего не идёт", gone == ["none"] * 3 and visit(page) == "tunnel", gone)
 
     # Сервер замолчал посреди работы, потом вернулся.
     server.kill(); server.wait()
@@ -260,6 +267,8 @@ try:
     popup.js("document.getElementById('toggle').click()")
     wait(popup, state % "off")
 
+    # До этого был режим «Только эти», в нём example.com открылся бы и без обхода.
+    popup.js("chrome.runtime.sendMessage({cmd: 'setSites', mode: 'all'}).then(() => 1)")
     popup.js("document.getElementById('add').click(); document.getElementById('bypass-add').click()")
     wait(popup, count + " === 5 && !document.getElementById('check').disabled")
     popup.js("document.querySelectorAll('#servers input')[4].click()")
@@ -267,8 +276,9 @@ try:
     popup.js("document.getElementById('toggle').click()")
     on = wait(popup, state % "on")
     page.go("https://example.com/", 2.5)
+    wait(page, "document.title === 'Example Domain'", 8)
     check("обход без сервера: сайты открываются", on and page.js("document.title") == "Example Domain" and popup.js(row)[4][:3] == ["Без сервера", "—", "Обход"]
-          and "IP не скрыт" in popup.js("document.getElementById('detail').textContent"), [popup.js(row)[4], popup.js("document.getElementById('detail').textContent")])
+          and "IP не скрыт" in popup.js("document.getElementById('detail').textContent"), [on, page.js("document.title + ' ' + document.documentURI.slice(0, 120)"), popup.js(row)[4], popup.js("document.getElementById('detail').textContent")])
     popup.js("document.getElementById('toggle').click()")
     wait(popup, state % "off")
 

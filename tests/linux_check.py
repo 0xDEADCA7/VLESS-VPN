@@ -39,6 +39,8 @@ with tempfile.TemporaryDirectory(prefix="vless тест ") as home:
     data = [json.loads(m.read_text("utf-8")) for m in manifests]
     own = (ROOT / "extension_id.txt").read_text().strip()
     check("браузеры найдут приложение", len(data) == 4 and all(d["path"] == str(target / "vless-vpn") and d["allowed_origins"] == [f"chrome-extension://{own}/"] for d in data), data)
+    firefox = json.loads(Path(home, ".mozilla/native-messaging-hosts/com.vless_ext.host.json").read_text("utf-8"))
+    check("Firefox найдёт приложение", firefox["path"] == str(target / "vless-vpn") and firefox["allowed_extensions"] == [(ROOT / "firefox_id.txt").read_text().strip()], firefox)
     files = lambda folder: {f.relative_to(folder).as_posix(): f.read_bytes() for f in folder.rglob("*") if f.is_file()}
     check("расширение на месте целиком", files(target / "extension") == files(ROOT / "extension"))
 
@@ -85,5 +87,6 @@ with tempfile.TemporaryDirectory(prefix="vless тест ") as home:
     os.kill(int((Path(home) / "pid").read_text()), 9)
 
     r = run("--uninstall")
-    check("удалено без остатка", r.returncode == 0 and not target.exists() and not any(m.exists() for m in manifests), r.stdout)
+    check("удалено без остатка", r.returncode == 0 and not target.exists() and not any(m.exists() for m in manifests)
+          and not Path(home, ".mozilla/native-messaging-hosts/com.vless_ext.host.json").exists(), r.stdout)
 sys.exit(bool(failed))

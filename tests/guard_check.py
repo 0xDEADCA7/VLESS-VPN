@@ -4,7 +4,7 @@
 """
 import http.server, json, shutil, sys, tempfile, threading, time
 
-from chromium import POPUP, check, failed, launch
+from chromium import FIREFOX, POPUP, check, failed, launch
 
 hits = []
 
@@ -29,23 +29,26 @@ PORT = web.server_port
 # Собирает отпечатки так же, как это делают сайты. win: окно, чьи функции используются.
 PRINTS = r"""(async (win = window) => {
   const hash = (a) => { let h = 5381; for (const x of a) h = Math.imul(h, 33) ^ (typeof x === 'number' ? Math.round(x * 1e9) : x.charCodeAt(0)); return h };
+  // Firefox дописывает в PNG свою метку, разную для каждого сайта. Сравниваем саму картинку.
+  const plain = (bytes) => hash(bytes.replace(/....deBG[^]{20}/s, '')), png = (url) => plain(atob(url.split(',')[1]));
+  const file = (data) => plain(String.fromCharCode(...new Uint8Array(data)));
   const paint = (c) => { const x = c.getContext('2d'); x.font = '18px Arial'; x.fillStyle = '#f60'; x.fillRect(90, 1, 80, 30); x.fillStyle = '#069'; x.fillText('Отпечаток, 123', 4, 24); return x };
   const canvas = Object.assign(document.createElement('canvas'), {width: 220, height: 40}), x = paint(canvas);
   const off = new win.OffscreenCanvas(220, 40), ox = paint(off);
   const P = win.HTMLCanvasElement.prototype, C = win.CanvasRenderingContext2D.prototype;
   const out = {};
-  out.toDataURL = hash(P.toDataURL.call(canvas));
-  out.toBlob = hash(new Uint8Array(await (await new Promise(r => P.toBlob.call(canvas, r))).arrayBuffer()));
+  out.toDataURL = png(P.toDataURL.call(canvas));
+  out.toBlob = file(await (await new Promise(r => P.toBlob.call(canvas, r))).arrayBuffer());
   out.getImageData = hash(C.getImageData.call(x, 0, 0, 220, 40).data);
   out.offscreen = hash(ox.getImageData(0, 0, 220, 40).data);
-  out.convertToBlob = hash(new Uint8Array(await (await off.convertToBlob()).arrayBuffer()));
+  out.convertToBlob = file(await (await off.convertToBlob()).arrayBuffer());
   out.measureText = hash([x.measureText('mmmmmmmmmmlli').width]);
   for (const kind of ['webgl', 'webgl2']) {
     const c = Object.assign(document.createElement('canvas'), {width: 64, height: 64}), gl = c.getContext(kind);
     if (!gl) { out[kind] = null; continue }
     gl.clearColor(.2, .5, .7, 1); gl.clear(gl.COLOR_BUFFER_BIT);
     const px = new Uint8Array(64 * 64 * 4); gl.readPixels(0, 0, 64, 64, gl.RGBA, gl.UNSIGNED_BYTE, px); out[kind] = hash(px);
-    gl.clear(gl.COLOR_BUFFER_BIT); out[kind + ' toDataURL'] = hash(c.toDataURL());
+    gl.clear(gl.COLOR_BUFFER_BIT); out[kind + ' toDataURL'] = png(c.toDataURL());
     const one = new Uint8Array(4); gl.clear(gl.COLOR_BUFFER_BIT); gl.readPixels(3, 3, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, one); out.pick = [...one].join();
     const e = gl.getExtension('WEBGL_debug_renderer_info'); out.gpu = gl.getParameter(e.UNMASKED_VENDOR_WEBGL) + ' / ' + gl.getParameter(e.UNMASKED_RENDERER_WEBGL);
   }
@@ -85,7 +88,7 @@ try:
     check("все отпечатки подменены", not (same := [k for k in kinds if a[k] == real[k]]), same or kinds)
     check("после обновления страницы они другие", not (same := [k for k in kinds if a[k] == b[k]]), same)
     check("в пределах страницы одинаковые", stable and a["audioSame"])
-    check("видеокарта подменена", a["gpu"] != real["gpu"] and "UHD Graphics 630" in a["gpu"])
+    check("видеокарта подменена", a["gpu"] != real["gpu"] and ("HD Graphics 400" if FIREFOX else "UHD Graphics 630") in a["gpu"])
     check("одиночная точка WebGL не меняется", a["pick"] == real["pick"], a["pick"])
     check("функции выглядят встроенными", page.js(NATIVE))
     check("искажение незаметно", page.js("""(() => { const c = Object.assign(document.createElement('canvas'), {width: 300, height: 300}), x = c.getContext('2d'); x.fillStyle = 'rgb(100,150,200)'; x.fillRect(0, 0, 300, 300);
@@ -161,7 +164,13 @@ try:
     check("открытый сайт добавляется кнопкой и обновляется", popup.js(names) == "news.test,other.test" and popup.js("globalThis.reloaded === true"))
     popup.js("document.querySelectorAll('#allowed-list .remove')[1].click()"); time.sleep(0.4)
     gone = popup.js(names)
-    popup.js("document.getElementById('undo').click()"); time.sleep(0.4)
+    for _ in range(30):
+        if popup.js("!document.getElementById('toast').hidden && !document.getElementById('undo').hidden"): break
+        time.sleep(0.1)
+    popup.js("document.getElementById('undo').click()")
+    for _ in range(20):
+        time.sleep(0.1)
+        if "," in popup.js(names): break
     check("удаление и возврат исключения", gone == "news.test" and popup.js(names) == "news.test,other.test", gone)
 
     # Перезапуск браузера: защита и исключения остаются.

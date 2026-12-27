@@ -7,7 +7,7 @@ Google Chrome не загружает расширения из командно
 import http.server, json, shutil, sys, tempfile, threading, time, urllib.request
 from pathlib import Path
 
-from chromium import POPUP, check, failed, launch
+from chromium import FIREFOX, POPUP, check, failed, launch
 
 SHOTS = Path(sys.argv[2]) if len(sys.argv) > 2 else None
 seen = []
@@ -24,7 +24,8 @@ class Site(http.server.BaseHTTPRequestHandler):
         if self.path == "/list":
             self.wfile.write(b"# test\n0.0.0.0 own-list.test\n||adguard.test^\nlocalhost\n<bad>\n")
         elif self.path.startswith("/page"):
-            self.wfile.write("".join(f"<img src='http://{h}/i'>" for h in
+            port = "".join(self.headers["Host"].partition(":")[1:])  # Chromium его прячет, в Firefox он виден
+            self.wfile.write("".join(f"<img src='http://{h}{port}/i'>" for h in
                              ("ok.test", "sub." + AD, "own-list.test")).encode())
 
     def log_message(self, *a): pass
@@ -52,6 +53,7 @@ def loaded(tab):
 
 
 RULES = "chrome.declarativeNetRequest.getDynamicRules().then(r => r.reduce((n, x) => n + (x.action.type === 'block' ? x.condition.requestDomains.length : 0), 0))"
+if FIREFOX: RULES = "chrome.storage.local.get().then(s => Object.keys(s).filter(k => k.startsWith('domains_')).reduce((n, k) => n + s[k].split('\\n').length, 0))"
 IDLE = "new Promise(r => { const t = setInterval(() => { if (!document.getElementById('ads').disabled) { clearInterval(t); r() } }, 50) })"
 proc = None
 try:

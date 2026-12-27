@@ -5,7 +5,7 @@
 import json, shutil, sys, tempfile, time
 from pathlib import Path
 
-from chromium import POPUP, ROOT, check, failed, launch
+from chromium import FIREFOX, POPUP, ROOT, check, failed, launch
 
 LINK = "vless://11111111-2222-3333-4444-555555555555@nl.example.com:443?security=reality#Test"
 PASTE = f"""(() => {{ const f = document.getElementById('link'); f.value = '{LINK}';
@@ -22,29 +22,35 @@ manifest = json.loads((ext / "manifest.json").read_text("utf-8"))
 (ext / "background.js").write_text("chrome.runtime.onMessage.addListener(() => {});", "utf-8")
 proc = None
 try:
-    proc, new_tab, worker = launch(sys.argv[1], work / "profile", "MAP * 127.0.0.1:9", "ru", ext)
+    proc, new_tab, worker = launch(sys.argv[1], work / "profile", "MAP * 127.0.0.1:9", "ru", None if FIREFOX else ext)
     worker()
-    # Как у пользователя: без режима разработчика Chromium отключит расширение при перезагрузке.
-    settings = new_tab()
-    settings.go("chrome://extensions")
-    settings.js("chrome.developerPrivate.updateProfileConfiguration({inDeveloperMode: true})")
-    shutil.copytree(ROOT / "extension", ext, dirs_exist_ok=True)  # «обновление»
-    popup = new_tab()
-    popup.go(POPUP)
-    popup.js(PASTE)
-    time.sleep(0.7)
-    check("ссылка не пропала", popup.js("document.getElementById('link').value") == LINK)
-    check("ошибка показана", not popup.js("document.getElementById('link-error').hidden"),
-          popup.js("document.getElementById('link-error').textContent"))
-    if not failed:
-        check("предложено применить обновление", not popup.js("document.getElementById('update').hidden"))
-        try: popup.js("document.getElementById('apply-update').click()")
-        except Exception: pass  # вкладка закрывается вместе с расширением
-        time.sleep(2)
+    if FIREFOX:  # он ставит расширение одним файлом, «новое окно со старым фоном» невозможно
         worker().js("ask = async () => ({ ok: true, ms: 84, country: 'NL' })")
         popup = new_tab()
         popup.go(POPUP)
-        check("после применения предложения нет", popup.js("document.getElementById('update').hidden"))
+    else:
+        # Как у пользователя: без режима разработчика Chromium отключит расширение при перезагрузке.
+        settings = new_tab()
+        settings.go("chrome://extensions")
+        settings.js("chrome.developerPrivate.updateProfileConfiguration({inDeveloperMode: true})")
+        shutil.copytree(ROOT / "extension", ext, dirs_exist_ok=True)  # «обновление»
+        popup = new_tab()
+        popup.go(POPUP)
+        popup.js(PASTE)
+        time.sleep(0.7)
+        check("ссылка не пропала", popup.js("document.getElementById('link').value") == LINK)
+        check("ошибка показана", not popup.js("document.getElementById('link-error').hidden"),
+              popup.js("document.getElementById('link-error').textContent"))
+        if not failed:
+            check("предложено применить обновление", not popup.js("document.getElementById('update').hidden"))
+            try: popup.js("document.getElementById('apply-update').click()")
+            except Exception: pass  # вкладка закрывается вместе с расширением
+            time.sleep(2)
+            worker().js("ask = async () => ({ ok: true, ms: 84, country: 'NL' })")
+            popup = new_tab()
+            popup.go(POPUP)
+            check("после применения предложения нет", popup.js("document.getElementById('update').hidden"))
+    if not failed:
         popup.js(PASTE)
         time.sleep(0.7)
         # Новая версия на GitHub: приложение её скачало, пользователь ставит одной кнопкой.
@@ -70,9 +76,10 @@ try:
         time.sleep(0.5)
         check("не вышло: ошибка и кнопка снова доступна", popup.js("document.getElementById('toast-text').textContent") == "Не удалось обновить: x" and not popup.js("document.getElementById('apply-update').disabled"))
         worker().js("ask = async (m) => { asked.push(m); return { type: 'applied' }; }; chrome.runtime.reload = () => asked.push('reload')")
+        worker().js("chrome.tabs.create = async (t) => asked.push(t.url)")
         popup.js("document.getElementById('apply-update').click()")
         time.sleep(0.8)
-        check("обновление ставится и расширение перезапускается", worker().js("asked.slice(-2)") == [{"cmd": "apply", "version": "99.0.0"}, "reload"], worker().js("asked"))
+        check("обновление ставится" if FIREFOX else "обновление ставится и расширение перезапускается", worker().js("asked.slice(-2)") == [{"cmd": "apply", "version": "99.0.0"}, "https://github.com/0xDEADCA7/VLESS-VPN/releases/latest" if FIREFOX else "reload"], worker().js("asked"))
         check("сервер добавлен", popup.js(ROWS) == 1 and popup.js("document.getElementById('link').value") == "")
 finally:
     if proc:
