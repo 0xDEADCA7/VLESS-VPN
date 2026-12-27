@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>VLESS VPN</title>
+  <link rel="stylesheet" href="popup.css">
+  <script src="theme.js"></script>
+</head>
+<body data-view="vpn">
+  <nav role="tablist" data-t-label="sections">
+    <button role="tab" id="tab-vpn" aria-controls="panel-vpn" data-t="tab_vpn"></button>
+    <button role="tab" id="tab-block" aria-controls="panel-block" data-t="tab_block"></button>
+    <button role="tab" id="tab-security" aria-controls="panel-security" data-t="tab_security"></button>
+    <button role="tab" id="tab-settings" class="icon" aria-controls="panel-settings" data-t-label="tab_settings">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></svg>
+    </button>
+  </nav>
+
+  <main id="panel-vpn" role="tabpanel" aria-labelledby="tab-vpn">
+    <div class="hero">
+      <div class="flood"></div>
+      <pre id="rain" aria-hidden="true"></pre>
+      <div class="dial">
+        <button id="toggle" class="power" role="switch" aria-checked="false" aria-label="VPN">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v9M7 6.4a8 8 0 1 0 10 0"/></svg>
+        </button>
+        <svg class="spinner" viewBox="0 0 148 148" aria-hidden="true"><path d="M74 4a70 70 0 0 1 70 70"/></svg>
+      </div>
+      <div class="state" role="status">
+        <h1 id="title"></h1>
+        <p id="detail"></p>
+      </div>
+      <div class="rescue">
+        <button id="retry" class="solid" data-t="retry"></button>
+        <button id="off" data-t="turn_off"></button>
+      </div>
+    </div>
+
+    <section id="list">
+      <header>
+        <h2 id="servers-title" data-t="servers"></h2>
+        <button id="check" class="quiet icon" data-t-label="check">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7L20 8.6M20 3.6v5h-5"/></svg>
+        </button>
+        <button id="edit" class="quiet"></button>
+        <button id="add" class="dark">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span data-t="add"></span>
+        </button>
+      </header>
+      <div class="scroll">
+        <div id="columns" class="cells" aria-hidden="true">
+          <span></span><span data-t="col_name"></span><span data-t="col_country"></span><span data-t="col_type"></span><span id="col-last"></span>
+        </div>
+        <ul id="servers" role="radiogroup" aria-labelledby="servers-title"></ul>
+      </div>
+      <button id="open-sites" class="link quiet">
+        <span data-t="through_vpn"></span><strong id="mode-label"></strong>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+      </button>
+    </section>
+
+    <section id="empty" hidden>
+      <h2 data-t="empty_title"></h2>
+      <p class="muted" data-t="empty_text"></p>
+      <button id="add-first" class="wide" data-t="add_server"></button>
+      <button id="bypass-first" class="quiet" data-t="bypass_try"></button>
+    </section>
+  </main>
+
+  <main id="panel-block" role="tabpanel" aria-labelledby="tab-block" hidden>
+    <div class="hero">
+      <div class="flood"></div>
+      <div class="heading" role="status">
+        <h1 id="block-title"></h1>
+        <p id="block-detail"></p>
+      </div>
+      <div id="stats">
+        <p id="stat-number"></p>
+        <p id="stat-label"></p>
+        <p class="week"><span data-t="this_week"></span><b id="stat-week"></b></p>
+        <div id="bars" role="group" data-t-label="stats_chart"></div>
+      </div>
+    </div>
+    <div class="page scroll">
+      <label class="switch"><span><b data-t="ads"></b><small id="ads-info"></small></span><input type="checkbox" role="switch" id="ads"></label>
+      <label class="switch"><span><b data-t="danger"></b><small id="danger-info"></small></span><input type="checkbox" role="switch" id="danger"></label>
+      <label class="switch" id="allow-row" hidden><span><b data-t="block_here"></b><small id="allow-site"></small></span><input type="checkbox" role="switch" id="allow"></label>
+      <button class="open-allowed link quiet">
+        <span data-t="allowed"></span><strong class="allowed-count"></strong>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+      </button>
+      <section id="top" hidden>
+        <h2 data-t="top_domains"></h2>
+        <ul id="top-list"></ul>
+      </section>
+      <form id="custom-form" novalidate>
+        <label for="custom"><b data-t="custom"></b></label>
+        <div>
+          <input id="custom" type="url" autocomplete="off" spellcheck="false" placeholder="https://…" aria-describedby="custom-info">
+          <button id="custom-save" class="dark"></button>
+        </div>
+        <small id="custom-info" role="status"></small>
+      </form>
+      <button id="reset-stats" class="quiet" data-t="reset_stats" hidden></button>
+    </div>
+  </main>
+
+  <main id="panel-security" role="tabpanel" aria-labelledby="tab-security" hidden>
+    <div class="hero">
+      <div class="flood"></div>
+      <div class="heading" role="status">
+        <h1 id="guard-title"></h1>
+        <p id="guard-detail"></p>
+      </div>
+      <button id="guard-all"></button>
+    </div>
+    <div class="page scroll">
+      <button id="incognito" class="link quiet" hidden>
+        <span><b data-t="incognito_title"></b><small data-t="incognito_hint"></small></span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+      </button>
+      <h2 data-t="group_network"></h2>
+      <label class="switch"><span><b data-t="guard_ports"></b><small id="ports-info"></small></span><input type="checkbox" role="switch" id="guard-ports"></label>
+      <label class="switch"><span><b data-t="guard_webrtc"></b><small data-t="webrtc_hint"></small></span><input type="checkbox" role="switch" id="guard-webrtc"></label>
+      <label class="switch"><span><b data-t="guard_links"></b><small data-t="links_hint"></small></span><input type="checkbox" role="switch" id="guard-links"></label>
+      <label class="switch"><span><b data-t="guard_cookies"></b><small data-t="cookies_hint"></small></span><input type="checkbox" role="switch" id="guard-cookies"></label>
+      <h2 data-t="group_prints"></h2>
+      <label class="switch"><span><b data-t="guard_timezone"></b><small id="timezone-info"></small></span><input type="checkbox" role="switch" id="guard-timezone"></label>
+      <label class="switch"><span><b data-t="guard_canvas"></b><small data-t="canvas_hint"></small></span><input type="checkbox" role="switch" id="guard-canvas"></label>
+      <label class="switch"><span><b data-t="guard_gpu"></b><small data-t="gpu_hint"></small></span><input type="checkbox" role="switch" id="guard-gpu"></label>
+      <label class="switch"><span><b data-t="guard_audio"></b><small data-t="audio_hint"></small></span><input type="checkbox" role="switch" id="guard-audio"></label>
+      <button class="open-allowed link quiet">
+        <span data-t="allowed"></span><strong class="allowed-count"></strong>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+      </button>
+    </div>
+  </main>
+
+  <main id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" hidden>
+    <div class="hero"><div class="heading"><h1 data-t="tab_settings"></h1></div></div>
+    <div class="page scroll">
+      <h2 id="theme-title" data-t="theme"></h2>
+      <div class="tiles" role="radiogroup" aria-labelledby="theme-title">
+        <label><input type="radio" name="theme" value=""><i></i><span data-t="theme_auto"></span></label>
+        <label><input type="radio" name="theme" value="light"><i></i><span data-t="theme_light"></span></label>
+        <label><input type="radio" name="theme" value="dark"><i></i><span data-t="theme_dark"></span></label>
+        <label><input type="radio" name="theme" value="terminal"><i></i><span data-t="theme_terminal"></span></label>
+      </div>
+      <h2 id="lang-title" data-t="language"></h2>
+      <div role="radiogroup" aria-labelledby="lang-title">
+        <label class="option"><input type="radio" name="lang" value="ru"><span lang="ru">Русский</span></label>
+        <label class="option"><input type="radio" name="lang" value="en"><span lang="en">English</span></label>
+      </div>
+      <h2 data-t="notices"></h2>
+      <p class="muted" data-t="notices_hint"></p>
+      <div id="notices"></div>
+      <button id="test-notice" class="quiet" data-t="notice_try"></button>
+    </div>
+  </main>
+
+  <main id="panel-add" class="sub" hidden>
+    <header>
+      <button class="quiet icon back" data-t-label="back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4M11 5l-7 7 7 7"/></svg></button>
+      <h1 data-t="new_server"></h1>
+    </header>
+    <label for="link" data-t="link_label"></label>
+    <p class="muted" data-t="link_hint"></p>
+    <textarea id="link" spellcheck="false" data-t-hint="link_example" aria-describedby="link-error"></textarea>
+    <p id="link-error" class="bad" role="alert" hidden></p>
+    <section id="bypass-box">
+      <h2 data-t="bypass_title"></h2>
+      <p class="muted" data-t="bypass_text"></p>
+      <button id="bypass-add" class="dark" data-t="bypass_add"></button>
+    </section>
+    <h2 id="found-title" data-t="will_add" hidden></h2>
+    <ul id="found" class="scroll"></ul>
+    <button id="save-link" class="wide" disabled></button>
+  </main>
+
+  <main id="panel-sites" class="sub" hidden>
+    <header>
+      <button class="quiet icon back" data-t-label="back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4M11 5l-7 7 7 7"/></svg></button>
+      <h1 data-t="through_vpn"></h1>
+    </header>
+    <label class="option"><input type="radio" name="mode" value="all"><span><b data-t="mode_all"></b><small data-t="mode_all_hint"></small></span></label>
+    <label class="option"><input type="radio" name="mode" value="except"><span><b data-t="mode_except"></b><small data-t="mode_except_hint"></small></span></label>
+    <label class="option"><input type="radio" name="mode" value="list"><span><b data-t="mode_list"></b><small data-t="mode_list_hint"></small></span></label>
+    <div id="sites-box" hidden>
+      <label for="sites" class="muted" data-t="sites_label"></label>
+      <textarea id="sites" spellcheck="false" aria-describedby="sites-error"></textarea>
+      <button id="add-current" class="quiet" hidden></button>
+    </div>
+    <p id="sites-error" class="bad" role="alert" hidden></p>
+    <button id="save-sites" class="wide" data-t="save"></button>
+  </main>
+
+  <main id="panel-allowed" class="sub" hidden>
+    <header>
+      <button class="quiet icon back" data-t-label="back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4M11 5l-7 7 7 7"/></svg></button>
+      <h1 data-t="allowed"></h1>
+    </header>
+    <p class="muted" data-t="allowed_hint"></p>
+    <form id="allowed-form" novalidate>
+      <input id="allowed-input" type="url" autocomplete="off" spellcheck="false" placeholder="example.com" data-t-label="allowed_label" aria-describedby="allowed-error">
+      <button class="dark" data-t="add"></button>
+    </form>
+    <p id="allowed-error" class="bad" role="alert" hidden></p>
+    <button id="allow-current" class="quiet"></button>
+    <ul id="allowed-list" class="scroll"></ul>
+    <p id="allowed-empty" class="muted" data-t="allowed_empty"></p>
+  </main>
+
+  <div id="update" hidden>
+    <span data-t="update"></span><button id="apply-update" class="solid" data-t="apply"></button>
+  </div>
+
+  <div id="toast" role="status" hidden><span id="toast-text"></span><button id="undo" data-t="undo" hidden></button></div>
+
+  <script src="guards/zones.js"></script>
+  <script src="i18n.js"></script>
+  <script src="link.js"></script>
+  <script src="notices.js"></script>
+  <script src="popup-tabs.js"></script>
+  <script src="popup-settings.js"></script>
+  <script src="popup.js"></script>
+  <script src="popup-stats.js"></script>
+  <script src="popup-blocker.js"></script>
+  <script src="popup-guard.js"></script>
+</body>
+</html>

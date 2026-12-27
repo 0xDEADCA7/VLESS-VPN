@@ -1,0 +1,80 @@
+<!doctype html><meta charset="utf-8"><title>check</title>
+<script>
+// Имитация Chrome API: проверяет background.js без установки расширения.
+const log = [], store = { local: {}, session: {} }, on = {};
+const ev = (n) => ({ addListener: (f) => (on[n] = f) });
+const area = (a) => ({
+  get: async () => ({ ...store[a] }),
+  set: async (v) => Object.assign(store[a], v),
+  remove: async (k) => delete store[a][k],
+});
+const setting = (n) => ({
+  set: async (v) => log.push([n + ".set", v.value]),
+  clear: async () => log.push([n + ".clear"]),
+  get: async () => ({ levelOfControl: "controlled_by_this_extension" }),
+});
+let testOk = true;
+window.importScripts = () => {}; // файлы встраивает build_check.py
+window.chrome = {
+  storage: { local: area("local"), session: area("session") },
+  action: { setBadgeText: async () => {}, setBadgeBackgroundColor: async () => {} },
+  proxy: { settings: setting("proxy") },
+  privacy: { network: { webRTCIPHandlingPolicy: setting("webrtc") } },
+  webRequest: { onAuthRequired: ev("auth"), onCompleted: ev("done"), onErrorOccurred: ev("err") },
+  runtime: {
+    onMessage: ev("message"), onStartup: ev("startup"),
+    connectNative: () => {
+      let answer;
+      return {
+        onMessage: { addListener: (f) => (answer = f) },
+        onDisconnect: { addListener: () => {} },
+        disconnect: () => log.push(["native.disconnect"]),
+        postMessage: (m) => setTimeout(() => answer(m.cmd === "start"
+          ? { type: "started", port: 5555, user: "u", password: "p", name: "T", seq: m.seq }
+          : { type: "check", ok: testOk, ms: 7, error: "timeout", seq: m.seq })),
+      };
+    },
+  },
+};
+</script>
+<!--BACKGROUND-->
+<script>
+const send = (cmd) => new Promise((r) => on.message({ cmd }, null, r));
+const auth = (p, id = "1") => new Promise((r) =>
+  on.auth({ isProxy: true, requestId: id, challenger: { host: "127.0.0.1", port: p } }, r));
+let firstRequests = 0; // первый запрос расширения приносит браузеру пароль
+window.fetch = async (url) => { firstRequests += (await auth(5555, "first" + url + log.length)).authCredentials ? 1 : 0; };
+window.result = (async () => {
+  const r = [], t = (name, ok) => r.push((ok ? "ok   " : "FAIL ") + name);
+  Object.assign(store.local, { servers: [{ id: "1", link: "vless://x" }], selected: "1" });
+  await send("on");
+  t("all: connected", store.session.status.state === "on");
+  t("all: fixed_servers", log.findLast((l) => l[0] === "proxy.set")[1].rules.singleProxy.port === 5555);
+  const early = log.find((l) => l[0] === "proxy.set")[1].pacScript.data;
+  const route = new Function(early + "; return FindProxyForURL;")();
+  t("password first, others wait", firstRequests === 1 && route("", "vless-ext.invalid") === "PROXY 127.0.0.1:5555" && route("", "a.example") === "PROXY 127.0.0.1:1");
+  t("auth creds", (await auth(5555)).authCredentials.username === "u");
+  t("auth no loop", (await auth(5555)).cancel === true);
+  t("auth wrong port", (await auth(1, "2")).cancel === true);
+  await send("off");
+  t("off clears", log.some((l) => l[0] === "proxy.clear") && store.session.status.state === "off");
+  log.length = 0;
+  Object.assign(store.local, { mode: "list", sites: "YouTube.com, https://a.example/x\n*.b.example\n\"}evil" });
+  await send("on");
+  const pac = log.findLast((l) => l[0] === "proxy.set")[1].pacScript.data;
+  window.dnsDomainIs = (h, d) => h.endsWith(d);
+  const find = new Function(pac + "; return FindProxyForURL;")();
+  t("pac: listed", find("", "youtube.com") === "PROXY 127.0.0.1:5555");
+  t("pac: subdomain", find("", "www.b.example") === "PROXY 127.0.0.1:5555");
+  t("pac: other direct", find("", "notyoutube.com") === "DIRECT");
+  await send("off");
+  testOk = false;
+  await send("on");
+  t("dead server shows error", store.session.status.state === "error");
+  await send("off");
+  store.local.servers = [];
+  await send("on");
+  t("no link: stays off", store.local.enabled === false && store.session.status.message.key === "not_enabled");
+  return r.join("\n");
+})();
+</script>

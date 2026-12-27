@@ -1,0 +1,9 @@
+"""Заглушка вместо Xray: читает конфигурацию из stdin и слушает указанный порт."""
+import json, socket, sys
+
+config = json.load(sys.stdin)
+s = socket.socket()
+s.bind(("127.0.0.1", config["inbounds"][0]["port"]))
+s.listen()
+while True:
+    s.accept()[0].close()

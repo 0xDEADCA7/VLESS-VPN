@@ -1,0 +1,27 @@
+# Собранные установщики
+dist/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Результаты проверок
+tests/*.built.html
+
+# То, чего в репозитории быть не должно
+*.log
+*.pem
+*.key
+*.crx
+.env
+.env.*
+xray
+xray.exe
+Xray-*.zip
+
+# Система и редакторы
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
