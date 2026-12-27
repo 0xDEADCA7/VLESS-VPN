@@ -26,7 +26,7 @@ with tempfile.TemporaryDirectory(prefix="vless тест ") as home:
     for folder in ("/usr/bin", "/bin"):
         for tool in Path(folder).iterdir():
             # tool.exists(): среди системных программ бывают ссылки в никуда.
-            if tool.exists() and not re.search("chrom|edge|brave|xdg", tool.name) and not (tools / tool.name).exists():
+            if tool.exists() and not re.search("chrom|edge|brave|firefox|xdg", tool.name) and not (tools / tool.name).exists():
                 (tools / tool.name).symlink_to(tool)
     env = {"HOME": home, "PATH": str(tools), "LANG": "C.UTF-8"}
     run = lambda *a, **e: subprocess.run([image, *a], env={**env, **e}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=100)
@@ -42,7 +42,8 @@ with tempfile.TemporaryDirectory(prefix="vless тест ") as home:
     firefox = json.loads(Path(home, ".mozilla/native-messaging-hosts/com.vless_ext.host.json").read_text("utf-8"))
     check("Firefox найдёт приложение", firefox["path"] == str(target / "vless-vpn") and firefox["allowed_extensions"] == [(ROOT / "firefox_id.txt").read_text().strip()], firefox)
     files = lambda folder: {f.relative_to(folder).as_posix(): f.read_bytes() for f in folder.rglob("*") if f.is_file()}
-    check("расширение на месте целиком", files(target / "extension") == files(ROOT / "extension"))
+    check("расширение на месте целиком", {n: d for n, d in files(target / "extension").items() if not n.startswith("firefox/")} == files(ROOT / "extension")
+          and "browser_specific_settings" in (target / "extension/firefox/manifest.json").read_text("utf-8"))
 
     body = json.dumps({"cmd": "start", "link": "bypass://tls"}).encode()
     p = subprocess.Popen([str(target / "vless-vpn"), "chrome-extension://x/"], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
@@ -81,9 +82,23 @@ with tempfile.TemporaryDirectory(prefix="vless тест ") as home:
         time.sleep(0.1)
     page = urllib.request.urlopen(address.read_text().strip(), timeout=5).read().decode()
     out = p.communicate(timeout=20)[0]
-    check("страница открывается в Chrome", str(target / "extension") in page and "{{" not in page and "Не найден" not in page and p.returncode == 0, out)
+    check("страница открывается в Chrome", str(target / "extension") in page and "{{" not in page and "Не найден" not in page and p.returncode == 0
+          and str(target / "extension/firefox/manifest.json") in page and ' chrome">' in page, out)
     time.sleep(1)
     check("AppImage отключился, хотя браузер открыт", not mounted(), mounted())
+    os.kill(int((Path(home) / "pid").read_text()), 9)
+
+    # Есть только Firefox: открывается он, и сразу с его шагами.
+    chrome.rename(tools / "firefox")
+    address.unlink()
+    p = subprocess.Popen([image], env={**env, "DISPLAY": ":0"}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    for _ in range(100):
+        if address.exists() and address.read_text().strip():
+            break
+        time.sleep(0.1)
+    page = urllib.request.urlopen(address.read_text().strip(), timeout=5).read().decode()
+    out = p.communicate(timeout=20)[0]
+    check("в Firefox показаны его шаги", ' firefox">' in page and "about:debugging" in page and "Не найден" not in page, out)
     os.kill(int((Path(home) / "pid").read_text()), 9)
 
     r = run("--uninstall")

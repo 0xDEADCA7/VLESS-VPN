@@ -15,7 +15,10 @@ const OWN: &str = env!("CARGO_PKG_VERSION");
 const HOST: &str = "com.vless_ext.host.json";
 /// Папки настроек браузеров, которые смогут найти приложение.
 const CONFIGS: [&str; 4] = ["google-chrome", "chromium", "microsoft-edge", "BraveSoftware/Brave-Browser"];
-const BROWSERS: [&str; 6] = ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge", "brave-browser"];
+const BROWSERS: [&str; 8] = ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge", "brave-browser", "firefox", "firefox-esr"];
+
+const FIREFOX_PAGE: &str = "about:debugging#/runtime/this-firefox";
+const FOREVER: &str = "https://github.com/0xDEADCA7/VLESS-VPN/blob/main/docs/install.md#firefox";
 
 struct Places {
     target: PathBuf,
@@ -56,7 +59,7 @@ pub fn run(arguments: &[String]) -> i32 {
         [] => {}
         [one] if one == "--uninstall" => return match uninstall(&places) {
             Ok(()) => {
-                println!("Удалено. Само расширение уберите на странице chrome://extensions.");
+                println!("Удалено. Само расширение уберите на странице chrome://extensions, в Firefox about:addons.");
                 0
             }
             Err(e) => {
@@ -83,7 +86,7 @@ pub fn run(arguments: &[String]) -> i32 {
     };
     let problem = match &result {
         Err(e) => e.to_string(),
-        Ok(_) if browser.is_none() => "Не найден подходящий браузер. Установите Chrome, Chromium, Edge или Brave обычным пакетом: \
+        Ok(_) if browser.is_none() => "Не найден подходящий браузер. Установите Chrome, Chromium, Edge, Brave или Firefox обычным пакетом: \
             из snap и flatpak браузер обычно не может запустить приложение.".into(),
         Ok(_) => String::new(),
     };
@@ -91,12 +94,16 @@ pub fn run(arguments: &[String]) -> i32 {
     if !problem.is_empty() {
         println!("{problem}");
     }
+    let firefox = browser.as_ref().and_then(|path| path.file_name()).is_some_and(|name| name.to_string_lossy().starts_with("firefox"));
+    let file = format!("{extension}/firefox/manifest.json");
     if result.is_ok() {
-        println!("\n1. Откройте chrome://extensions (в Edge edge://extensions).\n2. Включите «Режим разработчика».\n\
+        println!("\nДля Chrome, Edge и Brave:\n1. Откройте chrome://extensions (в Edge edge://extensions).\n2. Включите «Режим разработчика».\n\
             3. Нажмите «Загрузить распакованное расширение» и выберите папку:\n   {extension}");
+        println!("\nДля Firefox:\n1. Откройте {FIREFOX_PAGE}.\n2. Нажмите «Загрузить временное дополнение» и выберите файл:\n   {file}\n\
+            После перезапуска Firefox это придётся повторить. Как поставить навсегда: {FOREVER}");
     }
     if ["DISPLAY", "WAYLAND_DISPLAY"].iter().any(|name| env::var_os(name).is_some_and(|value| !value.is_empty())) {
-        if let Err(e) = show(&page(&title, &problem, result.is_ok(), &extension), browser) {
+        if let Err(e) = show(&page(&title, &problem, result.is_ok(), &extension, firefox), browser) {
             eprintln!("Страница с подсказкой не открылась: {e}");
         }
     }
@@ -184,6 +191,9 @@ fn find_browser() -> Option<PathBuf> {
     let folders: Vec<PathBuf> = env::split_paths(&env::var_os("PATH")?).collect();
     let mut found = BROWSERS.iter().flat_map(|name| folders.iter().map(move |folder| folder.join(name))).filter(|path| {
         let Ok(real) = path.canonicalize() else { return false };
+        if !real.is_file() {
+            return false;
+        }
         let place = real.to_string_lossy();
         // chromium-browser в Ubuntu это маленький скрипт, который запускает snap.
         let script = || fs::metadata(&real).is_ok_and(|data| data.len() < 10_000) && fs::read(&real).is_ok_and(|text| String::from_utf8_lossy(&text).contains("/snap/bin"));
@@ -193,13 +203,16 @@ fn find_browser() -> Option<PathBuf> {
     if found.is_empty() { None } else { Some(found.swap_remove(index)) }
 }
 
-fn page(title: &str, problem: &str, done: bool, extension: &str) -> String {
+fn page(title: &str, problem: &str, done: bool, extension: &str, firefox: bool) -> String {
     let safe = |text: &str| text.replace('&', "&amp;").replace('<', "&lt;").replace('"', "&quot;");
     include_str!("../../installer/linux/welcome.html")
         .replace("{{title}}", &safe(title))
         .replace("{{problem}}", &safe(problem))
         .replace("{{state}}", if done { "done" } else { "failed" })
         .replace("{{folder}}", &safe(extension))
+        .replace("{{browser}}", if firefox { "firefox" } else { "chrome" })
+        .replace("{{debugging}}", FIREFOX_PAGE)
+        .replace("{{forever}}", FOREVER)
 }
 
 /// Показывает страницу один раз и заканчивает работу. Через 127.0.0.1, потому что

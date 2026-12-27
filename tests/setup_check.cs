@@ -71,7 +71,7 @@ static class Check {
             x.Entries = new List<Entry> {
                 new Entry("xray", "Xray", new[] { installer.XrayVersion }, new string[0], true),
                 new Entry("host", "Приложение и расширение", new[] { installer.OwnVersion }, new string[0], true),
-                new Entry("browser", "Браузер", new[] { "Microsoft Edge 150", "Google Chrome" }, new[] { "Microsoft Edge 150" }, false) };
+                new Entry("browser", "Браузер", new[] { "Microsoft Edge 150", "Firefox 150", "Google Chrome" }, new[] { "Microsoft Edge 150", "Firefox 150" }, false) };
             x.ShowList();
         }
         Say("чистый компьютер: отмечено всё, чего нет", State(w) == "xray+нет, host+нет, browser-есть", State(w));
@@ -79,7 +79,7 @@ static class Check {
         Shot(w, "setup-clean"); Shot(windows[1], "setup-clean-dark");
         Wait(w.Scan());
         Say("настоящий поиск: ничего не установлено", State(w).StartsWith("xray+нет, host+нет"), State(w));
-        w.Entries[2].Checked = false; // браузер здесь не ставим
+        w.Entries[2] = new Entry("browser", "Браузер", new[] { "Microsoft Edge 150" }, new[] { "Microsoft Edge 150" }, false); // настоящий браузер здесь не ставим
         var task = w.Install();
         // Смотрим сразу: установка занимает доли секунды.
         var waiting = Text(w, "Main") == "Подождите…";
@@ -90,6 +90,15 @@ static class Check {
         Say("совет про «Применить» только при обновлении", !Seen(w, "Updated"));
         Shot(w, "setup-last");
         Say("путь ведёт в расширение", File.Exists(Path.Combine(Text(w, "Folder"), "manifest.json")));
+        Say("после установки шаги по выбранному браузеру", Seen(w, "ChromeSteps") != Seen(w, "FirefoxSteps") && Seen(w, "FirefoxSteps") == w.Entries[2].Version.StartsWith("Firefox"), w.Entries[2].Version);
+        foreach (var x in windows) {
+            x.Entries = new List<Entry> { new Entry("browser", "Браузер", new[] { "Firefox 150" }, new[] { "Firefox 150" }, false) };
+            x.ShowLast();
+        }
+        Say("Firefox: свои шаги", Seen(w, "FirefoxSteps") && !Seen(w, "ChromeSteps") && File.ReadAllText(Text(w, "File")).Contains("browser_specific_settings"), Text(w, "File"));
+        Shot(w, "setup-firefox"); Shot(windows[1], "setup-firefox-dark");
+        ((RadioButton)((FrameworkElement)w.Content).FindName("ForChrome")).IsChecked = true;
+        Say("переключатель показывает шаги для Chrome", Seen(w, "ChromeSteps") && !Seen(w, "FirefoxSteps"));
 
         Wait(w.Scan());
         Say("повторный запуск: всё уже установлено", Text(w, "Subtitle") == "Всё уже установлено" && Seen(w, "Remove") && Seen(w, "Help"), Text(w, "Subtitle"));

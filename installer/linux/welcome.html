@@ -21,6 +21,10 @@
   button { align-self: start; height: 46px; padding: 0 20px; border: 0; border-radius: 23px; background: var(--field); color: inherit; font: inherit; font-weight: 600; cursor: pointer }
   button:hover { opacity: .86 }
   button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+  a { color: var(--accent) }
+  .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 26px }
+  .tabs button[aria-pressed=true] { background: #1f45ff; color: #fff }
+  .chrome #firefox, .firefox #chrome, .failed .tabs { display: none }
   .note { color: var(--soft) }
   #problem { margin-bottom: 26px; color: var(--bad); overflow-wrap: anywhere }
   #problem:empty, .failed ol, .failed .note { display: none }
@@ -32,8 +36,10 @@
   </svg>
   <div style="display:block;margin:0;padding:0"><h1>VLESS VPN</h1><p>{{title}}</p></div>
 </div></header>
-<main class="{{state}}">
+<main class="{{state}} {{browser}}">
   <p id="problem">{{problem}}</p>
+  <div class="tabs"><button data-for="chrome">Chrome, Edge, Brave</button><button data-for="firefox">Firefox</button></div>
+  <section id="chrome">
   <ol>
     <li>Вставьте этот адрес в строку браузера:
       <div class="copy"><code>chrome://extensions</code><button>Скопировать</button></div>
@@ -42,9 +48,23 @@
       <div class="copy"><code>{{folder}}</code><button>Скопировать</button></div>
   </ol>
   <p class="note">Браузер разрешает добавить своё расширение только вручную. Эту папку не удаляйте: расширение работает из неё. А файл AppImage больше не нужен, обновления придут сами.</p>
+  </section>
+  <section id="firefox">
+  <ol>
+    <li>Вставьте этот адрес в строку Firefox:
+      <div class="copy"><code>{{debugging}}</code><button>Скопировать</button></div>
+    <li>Нажмите «Загрузить временное дополнение». В окне выбора файла нажмите Ctrl+L, вставьте этот путь и нажмите Enter:
+      <div class="copy"><code>{{folder}}/firefox/manifest.json</code><button>Скопировать</button></div>
+  </ol>
+  <p class="note">Так расширение работает, пока Firefox не закрыт. Потом шаги придётся повторить, а серверы добавить снова. Навсегда Firefox ставит только расширения с подписью Mozilla: <a href="{{forever}}">как это сделать</a>.</p>
+  </section>
 </main>
 <script>
-  for (const button of document.querySelectorAll("button")) button.onclick = async () => {
+  const main = document.querySelector("main"), tabs = document.querySelectorAll(".tabs button");
+  const mark = () => tabs.forEach((tab) => tab.setAttribute("aria-pressed", main.classList.contains(tab.dataset.for)));
+  for (const tab of tabs) tab.onclick = () => { main.classList.remove("chrome", "firefox"); main.classList.add(tab.dataset.for); mark(); };
+  mark();
+  for (const button of document.querySelectorAll(".copy button")) button.onclick = async () => {
     await navigator.clipboard.writeText(button.previousElementSibling.textContent);
     button.textContent = "Скопировано";
     setTimeout(() => button.textContent = "Скопировать", 1500);

@@ -30,9 +30,11 @@ async function applyUpdate() {
   const reply = await ask({ cmd: "apply", version: release?.version ?? "" });
   if (reply.type !== "applied") throw fail(reply.code ?? "update_failed", { detail: reply.detail ?? "" });
   await chrome.storage.local.remove("release");
-  // Приложение обновило только себя. Расширение в Firefox ставят со страницы загрузки,
-  // а из каталога дополнений Mozilla он обновляет его сам.
-  if (FIREFOX) await chrome.tabs.create({ url: RELEASES_PAGE });
+  // Приложение заменило файлы в своей папке, и расширение из неё достаточно перезагрузить.
+  // Подписанное лежит в самом Firefox, для него открываем страницу загрузки.
+  if (!FIREFOX || (await chrome.management.getSelf()).installType === "development") return true;
+  await chrome.tabs.create({ url: RELEASES_PAGE });
+  return false;
 }
 
 chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
@@ -40,7 +42,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
     checkUpdates().then((release) => reply({ ok: true, release }), (e) => reply({ error: describe(e) }));
   } else if (msg.cmd === "applyUpdate") {
     // Ответ должен дойти до окна раньше, чем оно закроется вместе с расширением.
-    applyUpdate().then(() => { reply({ ok: true }); if (!FIREFOX) setTimeout(() => chrome.runtime.reload(), 300); }, (e) => reply({ error: describe(e) }));
+    applyUpdate().then((reload) => { reply({ ok: true }); if (reload) setTimeout(() => chrome.runtime.reload(), 300); }, (e) => reply({ error: describe(e) }));
   } else return;
   return true;
 });

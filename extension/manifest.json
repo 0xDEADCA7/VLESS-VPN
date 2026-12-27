@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "VLESS VPN",
-  "version": "0.14.0",
+  "version": "0.14.1",
   "description": "Направляет трафик браузера через локальное ядро Xray (VLESS, Trojan, Hysteria 2, Shadowsocks, SOCKS5 и HTTP-прокси) и блокирует рекламу.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAr9YOb46SOj2Sn+yzsSDErdExbZYJYxrsF0Sh7pwYVVVeSeqnGc/5bheg2poXfAtTVbHCOGEWIQ9fmaa28CxgmUoYtmLsiAERVhHCyLzq7B5I4v8qIIVnNnW40IafITelOdI6HzwAy7cFSEEXNPRmGWa2JIUhKPm8yGt3UYkEir9Igl1DCkRQ7jqXkSJI+ADla9rg5p/UK5GuAa0vFIauyjFnP+y65SHQxYT7CRgAx2bF4EBk4mbG64OSvRqpaidMkVUnvIGGdpHaPiwU+3uIvmVYXxYqW0yC5DxVuSDT+/TbKD8SVP15ESt53hdw+BU9sY+fsiERbC63agLEVnMaLwIDAQAB",
   "minimum_chrome_version": "123",

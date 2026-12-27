@@ -194,7 +194,9 @@ def main():
     built[2].write_bytes(pack_zip(firefox_extension()))
     built[0].write_bytes(pack_zip({name.replace("extension", "vless-vpn-extension", 1): data for name, data in extension().items()}))
     # version.txt последним: по нему видно, что все остальные файлы на месте.
-    package = {f"vless-vpn{EXE}": build_app(), f"xray{EXE}": get_xray(args.xray), **extension(), "version.txt": VERSION.encode()}
+    # Расширение для Firefox лежит внутри extension: другую папку прежние версии приложения из обновления не примут.
+    firefox = {"extension/firefox/" + name: data for name, data in firefox_extension().items()}
+    package = {f"vless-vpn{EXE}": build_app(), f"xray{EXE}": get_xray(args.xray), **extension(), **firefox, "version.txt": VERSION.encode()}
     built[1].write_bytes(pack_tar(package))
     if WINDOWS:
         build_setup({**package, "xray-version.txt": XRAY.encode(), **{name: (ROOT / name).read_bytes() for name in ("extension_id.txt", "firefox_id.txt")}})

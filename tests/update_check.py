@@ -76,10 +76,15 @@ try:
         time.sleep(0.5)
         check("не вышло: ошибка и кнопка снова доступна", popup.js("document.getElementById('toast-text').textContent") == "Не удалось обновить: x" and not popup.js("document.getElementById('apply-update').disabled"))
         worker().js("ask = async (m) => { asked.push(m); return { type: 'applied' }; }; chrome.runtime.reload = () => asked.push('reload')")
-        worker().js("chrome.tabs.create = async (t) => asked.push(t.url)")
         popup.js("document.getElementById('apply-update').click()")
         time.sleep(0.8)
-        check("обновление ставится" if FIREFOX else "обновление ставится и расширение перезапускается", worker().js("asked.slice(-2)") == [{"cmd": "apply", "version": "99.0.0"}, "https://github.com/0xDEADCA7/VLESS-VPN/releases/latest" if FIREFOX else "reload"], worker().js("asked"))
+        check("обновление ставится и расширение перезапускается", worker().js("asked.slice(-2)") == [{"cmd": "apply", "version": "99.0.0"}, "reload"], worker().js("asked"))
+        if FIREFOX:  # подписанное расширение лежит не в папке приложения, перезапуск его не обновит
+            worker().js("chrome.management.getSelf = async () => ({ installType: 'normal' }); chrome.tabs.create = async (t) => asked.push(t.url); chrome.storage.local.set({release: {version: '99.0.0', ready: true}})")
+            popup.go(POPUP, 0.8)
+            popup.js("document.getElementById('apply-update').click()")
+            time.sleep(0.8)
+            check("подписанное расширение: страница загрузки", worker().js("asked.slice(-2)") == [{"cmd": "apply", "version": "99.0.0"}, "https://github.com/0xDEADCA7/VLESS-VPN/releases/latest"], worker().js("asked"))
         check("сервер добавлен", popup.js(ROWS) == 1 and popup.js("document.getElementById('link').value") == "")
 finally:
     if proc:

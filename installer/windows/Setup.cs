@@ -42,7 +42,7 @@ public class Result { public int Code = -1; public string Out = "", Error = ""; 
 // Что есть на компьютере. Ничего не меняет.
 public static class Machine {
     public const string HostName = "com.vless_ext.host";
-    const int MinBrowser = 123;
+    const int MinBrowser = 123, MinFirefox = 128;
 
     public static string Local { get { return Environment.GetEnvironmentVariable("LOCALAPPDATA"); } }
     public static string Target { get { return Path.Combine(Local, "vless-ext"); } }
@@ -85,15 +85,17 @@ public static class Machine {
 
     public static List<string> Browsers() {
         var found = new List<string>();
-        foreach (var b in new[] { new[] { "chrome.exe", "Google Chrome" }, new[] { "msedge.exe", "Microsoft Edge" }, new[] { "brave.exe", "Brave" } })
+        foreach (var b in new[] { new[] { "chrome.exe", "Google Chrome" }, new[] { "msedge.exe", "Microsoft Edge" }, new[] { "brave.exe", "Brave" }, new[] { "firefox.exe", "Firefox" } })
             foreach (var root in new[] { @"HKEY_CURRENT_USER\Software", @"HKEY_LOCAL_MACHINE\Software", @"HKEY_LOCAL_MACHINE\Software\WOW6432Node" }) {
                 var path = (Registry.GetValue(root + @"\Microsoft\Windows\CurrentVersion\App Paths\" + b[0], "", null) as string ?? "").Trim('"');
                 if (path == "" || !File.Exists(path)) continue;
                 var info = FileVersionInfo.GetVersionInfo(path);
                 // Chromium тоже записывает себя как chrome.exe.
-                if (info.ProductMajorPart >= MinBrowser) { found.Add((info.ProductName == "Chromium" ? "Chromium" : b[1]) + " " + info.ProductMajorPart); break; }
+                if (info.ProductMajorPart >= (b[1] == "Firefox" ? MinFirefox : MinBrowser)) { found.Add((info.ProductName == "Chromium" ? "Chromium" : b[1]) + " " + info.ProductMajorPart); break; }
             }
-        return found;
+        // Если в системе главный Firefox, он и в списке первый.
+        var usual = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice", "ProgId", null) as string ?? "";
+        return usual.StartsWith("Firefox") ? found.OrderBy(b => b.StartsWith("Firefox") ? 0 : 1).ToList() : found;
     }
 }
 
@@ -211,7 +213,7 @@ public class MainWindow : Window {
     public MainWindow(Installer installer, bool dark) {
         this.installer = installer;
         Title = "Установка VLESS VPN";
-        Width = 580; Height = 640; ResizeMode = ResizeMode.CanMinimize; WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        Width = 580; Height = 670; ResizeMode = ResizeMode.CanMinimize; WindowStartupLocation = WindowStartupLocation.CenterScreen;
         MaxHeight = SystemParameters.WorkArea.Height;
         var colors = dark
             ? "Paper #171a24 Ink #f2f3f8 Soft #a9afc2 Line #2c3040 Field #232736 Selected #27336b Blue #1f45ff Accent #a9b8ff Bad #ff9d8a Good #7fdca0 Track #7d8396"
@@ -231,6 +233,15 @@ public class MainWindow : Window {
         Find<TextBox>("Folder").Text = Path.Combine(Machine.Target, "extension");
         CopyOnClick("CopyPage", "chrome://extensions");
         CopyOnClick("CopyFolder", Find<TextBox>("Folder").Text);
+        Find<TextBox>("File").Text = Path.Combine(Machine.Target, @"extension\firefox\manifest.json");
+        CopyOnClick("CopyDebug", Find<TextBox>("DebugPage").Text);
+        CopyOnClick("CopyFile", Find<TextBox>("File").Text);
+        Find<RadioButton>("ForChrome").Checked += (s, e) => ShowSteps(false);
+        Find<RadioButton>("ForFirefox").Checked += (s, e) => ShowSteps(true);
+        Find<Button>("Forever").Click += (s, e) => {
+            try { Process.Start("https://github.com/0xDEADCA7/VLESS-VPN/blob/main/docs/install.md#firefox"); }
+            catch (System.ComponentModel.Win32Exception) { Say("Откройте github.com/0xDEADCA7/VLESS-VPN, файл docs/install.md"); }
+        };
         Closing += (s, e) => { if (busy) { e.Cancel = true; Say("Дождитесь окончания, потом окно можно закрыть."); } };
     }
 
@@ -305,7 +316,7 @@ public class MainWindow : Window {
         Entries = await Task.Run(() => installer.Scan());
         SetBusy(false);
         ShowList();
-        if (error == "") Say("Удалено. Само расширение уберите на странице chrome://extensions."); else Complain(error);
+        if (error == "") Say("Удалено. Само расширение уберите на странице chrome://extensions, в Firefox about:addons."); else Complain(error);
     }
 
     public void ShowList() { Page(false); Complain(""); Draw(); }
@@ -313,6 +324,12 @@ public class MainWindow : Window {
         Page(true);
         Say(updated ? "Обновлено до версии " + installer.OwnVersion : "Установлено. Остался один шаг в браузере");
         Find<UIElement>("Updated").Visibility = updated ? Visibility.Visible : Visibility.Collapsed;
+        // Показываем шаги для браузера, который выбран в списке.
+        Find<RadioButton>(Get("browser").Version.StartsWith("Firefox") ? "ForFirefox" : "ForChrome").IsChecked = true;
+    }
+    void ShowSteps(bool firefox) {
+        Find<UIElement>("ChromeSteps").Visibility = firefox ? Visibility.Collapsed : Visibility.Visible;
+        Find<UIElement>("FirefoxSteps").Visibility = firefox ? Visibility.Visible : Visibility.Collapsed;
     }
     void Page(bool last) {
         Find<UIElement>("ListPage").Visibility = last ? Visibility.Collapsed : Visibility.Visible;

@@ -98,6 +98,11 @@
       <Border x:Name="Updated" Background="{DynamicResource Selected}" CornerRadius="14" Padding="16,12" Margin="0,0,0,20">
         <TextBlock TextWrapping="Wrap"><Run FontWeight="SemiBold">Расширение уже есть в браузере?</Run> Тогда откройте его окно и нажмите «Применить». Больше ничего не нужно.</TextBlock>
       </Border>
+      <WrapPanel Margin="0,0,0,18">
+        <RadioButton x:Name="ForChrome" GroupName="For" Style="{StaticResource Version}" Margin="0,0,6,0" Content="Chrome, Edge, Brave" IsChecked="True"/>
+        <RadioButton x:Name="ForFirefox" GroupName="For" Style="{StaticResource Version}" Margin="0,0,6,0" Content="Firefox"/>
+      </WrapPanel>
+      <StackPanel x:Name="ChromeSteps">
       <TextBlock TextWrapping="Wrap"><Run FontWeight="SemiBold">1.</Run> Вставьте этот адрес в строку браузера:</TextBlock>
       <DockPanel Margin="0,8,0,0">
         <Button x:Name="CopyPage" DockPanel.Dock="Right" Margin="8,0,0,0" Style="{StaticResource Pill}" Content="Скопировать"/>
@@ -110,6 +115,21 @@
         <TextBox x:Name="Folder" Style="{StaticResource Address}"/>
       </DockPanel>
       <TextBlock Margin="0,14,0,0" TextWrapping="Wrap" Foreground="{DynamicResource Soft}">Браузер разрешает добавить своё расширение только вручную. Эту папку не удаляйте: расширение работает из неё.</TextBlock>
+      </StackPanel>
+      <StackPanel x:Name="FirefoxSteps" Visibility="Collapsed">
+        <TextBlock TextWrapping="Wrap"><Run FontWeight="SemiBold">1.</Run> Вставьте этот адрес в строку Firefox:</TextBlock>
+        <DockPanel Margin="0,8,0,0">
+          <Button x:Name="CopyDebug" DockPanel.Dock="Right" VerticalAlignment="Top" Margin="8,0,0,0" Style="{StaticResource Pill}" Content="Скопировать"/>
+          <TextBox x:Name="DebugPage" Style="{StaticResource Address}" Text="about:debugging#/runtime/this-firefox"/>
+        </DockPanel>
+        <TextBlock Margin="0,20,0,0" TextWrapping="Wrap"><Run FontWeight="SemiBold">2.</Run> Нажмите «Загрузить временное дополнение», вставьте этот путь в поле «Имя файла» и нажмите «Открыть»:</TextBlock>
+        <DockPanel Margin="0,8,0,0">
+          <Button x:Name="CopyFile" DockPanel.Dock="Right" VerticalAlignment="Top" Margin="8,0,0,0" Style="{StaticResource Pill}" Content="Скопировать"/>
+          <TextBox x:Name="File" Style="{StaticResource Address}"/>
+        </DockPanel>
+        <TextBlock Margin="0,14,0,0" TextWrapping="Wrap" Foreground="{DynamicResource Soft}">Так расширение работает, пока Firefox не закрыт. Потом шаги придётся повторить, а серверы добавить снова. Навсегда Firefox ставит только расширения с подписью Mozilla.</TextBlock>
+        <Button x:Name="Forever" Margin="-12,4,0,0" HorizontalAlignment="Left" Style="{StaticResource Quiet}" Foreground="{DynamicResource Accent}" Content="Как поставить навсегда"/>
+      </StackPanel>
     </StackPanel>
   </ScrollViewer>
 
