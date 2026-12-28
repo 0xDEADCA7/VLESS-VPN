@@ -107,10 +107,10 @@ try:
     check("конечный сайт и страница-прокладка не открывались", seen() == ["bit.ly/many", "clck.ru/2", "www.u.to/3", "vk.cc/4"], seen())
     shot("away-chain.png")
     got = click("bit.ly/trap")
-    check("логгер в конце цепочки: остановились перед ним", "ловушка для IP" in got[0] and "iplogger.org" in got[5] and seen() == ["bit.ly/trap", "clck.ru/trap"], [got, seen()])
+    check("логгер в конце цепочки: остановились перед ним", "IP-логгер" in got[0] and "iplogger.org" in got[5] and seen() == ["bit.ly/trap", "clck.ru/trap"], [got, seen()])
     shot("away-logger.png")
     got = click("iplogger.org/2abc")
-    check("прямая ссылка на логгер: запроса не было", "ловушка для IP" in got[0] and seen() == [], [got, seen()])
+    check("прямая ссылка на логгер: запроса не было", "IP-логгер" in got[0] and seen() == [], [got, seen()])
     page.js("document.getElementById('second').click()"); time.sleep(0.8)
     check("«Всё равно открыть» срабатывает", where() == "http://iplogger.org/2abc" and seen() == ["iplogger.org/2abc"], [where(), seen()])
     for link in ("bit.ly/loop", "bit.ly/cut"):

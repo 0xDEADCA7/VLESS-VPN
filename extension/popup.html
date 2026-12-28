@@ -119,23 +119,19 @@
         <span><b data-t="incognito_title"></b><small data-t="incognito_hint"></small></span>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
       </button>
-      <h2 data-t="group_ip"></h2>
-      <label class="switch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.2 7-11a7 7 0 0 0-14 0c0 4.8 7 11 7 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"/></svg><span><b data-t="guard_loggers"></b><small data-t="loggers_hint"></small><small class="fact" id="loggers-info" hidden></small></span><input type="checkbox" role="switch" id="guard-loggers"></label>
-      <label class="switch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10v10H4zM14 11l6-3.5v9L14 13"/></svg><span><b data-t="guard_webrtc"></b><small data-t="webrtc_hint"></small><small class="fact" id="webrtc-info" hidden></small></span><input type="checkbox" role="switch" id="guard-webrtc"></label>
-      <h2 data-t="group_home"></h2>
-      <label class="switch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4"/></svg><span><b data-t="guard_miner"></b><small data-t="miner_hint"></small><small class="fact" id="miner-info" hidden></small></span><input type="checkbox" role="switch" id="guard-miner"></label>
-      <label class="switch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7M6 9.5V20h12V9.5M10 20v-5h4v5"/></svg><span><b data-t="guard_ports"></b><small data-t="ports_hint"></small><small class="fact" id="ports-info" hidden></small></span><input type="checkbox" role="switch" id="guard-ports"></label>
-      <h2 data-t="group_links"></h2>
-      <label class="switch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/></svg><span><b data-t="guard_shorts"></b><small data-t="shorts_hint"></small></span><input type="checkbox" role="switch" id="guard-shorts"></label>
-      <label class="switch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.7-5.7l-1.2 1.2M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.7 5.7l1.2-1.2"/></svg><span><b data-t="guard_links"></b><small data-t="links_hint"></small></span><input type="checkbox" role="switch" id="guard-links"></label>
-      <h2 data-t="group_follow"></h2>
-      <label class="switch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 12.5a8.5 8.5 0 1 1-9-9 4 4 0 0 0 4.5 4.5 4 4 0 0 0 4.5 4.5zM8.5 10.5h.01M10.5 15.5h.01M15 15h.01"/></svg><span><b data-t="guard_cookies"></b><small data-t="cookies_hint"></small></span><input type="checkbox" role="switch" id="guard-cookies"></label>
-      <label class="switch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3.5 2"/></svg><span><b data-t="guard_timezone"></b><small data-t="timezone_hint"></small><small class="fact" id="timezone-info" hidden></small></span><input type="checkbox" role="switch" id="guard-timezone"></label>
+      <h2 data-t="group_network"></h2>
+      <label class="switch"><span><b data-t="guard_ports"></b><small id="ports-info"></small></span><input type="checkbox" role="switch" id="guard-ports"></label>
+      <label class="switch"><span><b data-t="guard_miner"></b><small id="miner-info"></small></span><input type="checkbox" role="switch" id="guard-miner"></label>
+      <label class="switch"><span><b data-t="guard_webrtc"></b><small data-t="webrtc_hint"></small></span><input type="checkbox" role="switch" id="guard-webrtc"></label>
+      <label class="switch"><span><b data-t="guard_links"></b><small data-t="links_hint"></small></span><input type="checkbox" role="switch" id="guard-links"></label>
+      <label class="switch"><span><b data-t="guard_shorts"></b><small data-t="shorts_hint"></small></span><input type="checkbox" role="switch" id="guard-shorts"></label>
+      <label class="switch"><span><b data-t="guard_loggers"></b><small id="loggers-info"></small></span><input type="checkbox" role="switch" id="guard-loggers"></label>
+      <label class="switch"><span><b data-t="guard_cookies"></b><small data-t="cookies_hint"></small></span><input type="checkbox" role="switch" id="guard-cookies"></label>
       <h2 data-t="group_prints"></h2>
-      <p class="muted" data-t="prints_about"></p>
-      <label class="switch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16 5l3 3L8 19zM13.5 7.5l3 3"/></svg><span><b data-t="guard_canvas"></b><small data-t="canvas_hint"></small></span><input type="checkbox" role="switch" id="guard-canvas"></label>
-      <label class="switch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v11H3zM12 16v4M8.5 20h7"/></svg><span><b data-t="guard_gpu"></b><small data-t="gpu_hint"></small></span><input type="checkbox" role="switch" id="guard-gpu"></label>
-      <label class="switch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18V6L7.5 9.5zM15.5 9.5a3.5 3.5 0 0 1 0 5M18 7a7 7 0 0 1 0 10"/></svg><span><b data-t="guard_audio"></b><small data-t="audio_hint"></small></span><input type="checkbox" role="switch" id="guard-audio"></label>
+      <label class="switch"><span><b data-t="guard_timezone"></b><small id="timezone-info"></small></span><input type="checkbox" role="switch" id="guard-timezone"></label>
+      <label class="switch"><span><b data-t="guard_canvas"></b><small data-t="canvas_hint"></small></span><input type="checkbox" role="switch" id="guard-canvas"></label>
+      <label class="switch"><span><b data-t="guard_gpu"></b><small data-t="gpu_hint"></small></span><input type="checkbox" role="switch" id="guard-gpu"></label>
+      <label class="switch"><span><b data-t="guard_audio"></b><small data-t="audio_hint"></small></span><input type="checkbox" role="switch" id="guard-audio"></label>
       <button class="open-allowed link quiet">
         <span data-t="allowed"></span><strong class="allowed-count"></strong>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>

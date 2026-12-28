@@ -16,16 +16,17 @@
     $("guard-all").textContent = t(all ? "turn_all_off" : "turn_all_on");
     $("guard-all").onclick = () => change(Object.fromEntries(NAMES.map((name) => [name, !all])));
     if (!working) for (const name of NAMES) $("guard-" + name).checked = !!guard[name];
+    const stopped = weekTotal(stats, "ports");
+    $("ports-info").textContent = stopped ? t("ports_stopped", { n: number(stopped) }) : t("ports_hint");
 
-    // Вторая строка под описанием: что происходит сейчас. Нечего сказать, значит её нет.
-    const fact = (name, text) => { $(name + "-info").textContent = text; $(name + "-info").hidden = !text; };
-    for (const name of ["ports", "miner", "loggers"]) {
-      const n = weekTotal(stats, name);
-      fact(name, n ? t("week_stopped", { n: number(n) }) : "");
-    }
-    fact("webrtc", enabled && !guard.webrtc ? t("webrtc_now") : "");
+    const mined = weekTotal(stats, "miner");
+    $("miner-info").textContent = mined ? t("miner_stopped", { n: number(mined) }) : t("miner_hint");
+
+    const loggers = weekTotal(stats, "loggers");
+    $("loggers-info").textContent = loggers ? t("loggers_stopped", { n: number(loggers) }) : t("loggers_hint");
+
     const zone = vlessZones[servers.find((s) => s.id === selected)?.country];
-    fact("timezone", !enabled || !guard.timezone ? "" : zone ? t("timezone_now", { zone }) : t("timezone_unknown"));
+    $("timezone-info").textContent = !enabled ? t("timezone_hint") : zone ? t("timezone_now", { zone }) : t("timezone_unknown");
 
     allowed = blocker.allowed ?? [];
     for (const el of document.querySelectorAll(".allowed-count")) {

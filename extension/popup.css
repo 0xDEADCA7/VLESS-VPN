@@ -208,15 +208,8 @@ body.blocking #panel-block .heading { position: absolute; width: 1px; height: 1p
 #panel-security .heading { flex: 1; }
 #guard-all { background: var(--ink); color: var(--paper); }
 body.guarded #guard-all { background: var(--on); color: var(--on-ink); }
-#panel-security h2 { padding-top: 14px; }
-#panel-security .switch + h2 { padding-top: 28px; }
-#panel-security .muted { margin: 4px 0 6px; font-size: 14px; }
-#panel-security .switch { gap: 14px; padding: 12px 0; }
-#panel-security .switch span { flex: 1; min-width: 0; }
-#panel-security .switch svg { flex: none; width: 40px; height: 40px; padding: 9px; border-radius: 13px; background: var(--field); color: var(--soft); transition: background-color .2s, color .2s; }
-#panel-security .switch:has(:checked) svg { background: var(--selected); color: var(--accent); }
-#panel-security .switch:has(+ h2), #panel-security .switch:has(+ .open-allowed) { border-bottom: 0; }
-.fact { margin-top: 2px; color: var(--accent); }
+#panel-security h2 { padding-top: 12px; color: var(--soft); font-size: 14px; font-weight: 500; }
+#panel-security .switch + h2 { padding-top: 24px; }
 #incognito { justify-content: space-between; height: auto; min-height: 76px; padding: 0; border-bottom: 1px solid var(--line); text-align: left; }
 #incognito b { font-size: 16px; color: var(--bad); }
 #panel-security .open-allowed { border-bottom: 0; }
