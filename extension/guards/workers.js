@@ -3,6 +3,7 @@
 (() => {
   const guards = globalThis.vlessGuards;
   delete globalThis.vlessGuards;
+  delete globalThis.vlessSeed;
 
   // Работает и на странице, и внутри потоков: туда вставляется текстом, поэтому пользуется
   // только тем, что объявлено внутри. sources: тексты подмен, которые нужны в потоке.

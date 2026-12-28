@@ -73,6 +73,36 @@ PRINTS = r"""(async (win = window) => {
   buffer.copyFromChannel(part, 0, 4500); out.audio = hash(part); out.audioSame = hash(buffer.getChannelData(0).slice(4500, 5000)) === out.audio;
   return out
 })"""
+PAINT = r"""const W = 120, H = 40, hash = (a) => { let h = 7; for (const v of a) h = Math.imul(h ^ v, 16777619); return h >>> 0 };
+  const paint = (x, white) => { if (white) { x.fillStyle = '#fff'; x.fillRect(-20, -20, 300, 200) } x.font = '20px Arial'; x.fillStyle = '#069'; x.fillText('Cwm fjord 123', 4, 26); x.fillStyle = 'rgba(255,102,0,.6)'; x.beginPath(); x.arc(80, 20, 14, 0, 7); x.fill() };
+  const make = (w, h, win = window) => Object.assign(win.document.createElement('canvas'), {width: w, height: h}).getContext('2d', {willReadFrequently: true});
+  const shot = (dx = 0, dy = 0, win = window, white = true) => { const x = make(200, 120, win); x.translate(dx, dy); paint(x, white); return x.getImageData(dx, dy, W, H).data };"""
+REMOVE = "(async () => {" + PAINT + r"""
+  const usual = (all) => all[0].map((_, i) => { const n = {}; for (const a of all) n[a[i]] = (n[a[i]] ?? 0) + 1; return +Object.keys(n).sort((p, q) => n[q] - n[p])[0] });
+  const one = shot(), out = {'одно чтение': one, 'округление': one.map(v => v & 254), 'грубое округление': one.map(v => v & 240), 'прозрачность': shot(0, 0, window, false).filter((_, i) => i % 4 === 3)};
+  out['сдвиги'] = usual(Array.from({length: 16}, (_, i) => shot(i % 4 * 3, (i >> 2) * 3)));
+  out['фреймы'] = usual(Array.from({length: 8}, () => shot(0, 0, document.body.appendChild(document.createElement('iframe')).contentWindow)));
+  const small = make(W, H), big = make(W * 4, H * 4); paint(small, true); big.imageSmoothingEnabled = false; big.drawImage(small.canvas, 0, 0, W * 4, H * 4);
+  const wide = big.getImageData(0, 0, W * 4, H * 4).data; out['увеличение'] = one.map((_, i) => { const p = i >> 2; return wide[(((p / W | 0) * 4 + 2) * W * 4 + p % W * 4 + 2) * 4 + i % 4] });
+  out['по точке'] = one.map((_, i) => i % 4 ? 0 : small.getImageData((i >> 2) % W, (i >> 2) / W | 0, 1, 1).data[0]);
+  for (const k in out) out[k] = hash(out[k]);
+  const sound = async () => { const a = new OfflineAudioContext(1, 6000, 44100), o = a.createOscillator(), c = a.createDynamicsCompressor(); o.type = 'triangle'; o.frequency.value = 10000; o.connect(c); c.connect(a.destination); o.start(0); return (await a.startRendering()).getChannelData(0).slice(4500, 5000) };
+  const many = await Promise.all(Array.from({length: 7}, sound)); out['звук'] = many[0].reduce((s, _, i) => s + Math.abs(many.map(a => a[i]).sort()[3]), 0);
+  return out })()"""
+DRIFT = "(() => {" + PAINT + " const x = make(W, H); paint(x, true); let first, max = 0; for (let i = 0; i < 10; i++) { const d = x.getImageData(0, 0, W, H); first ??= d.data.slice(); first.forEach((v, j) => { max = Math.max(max, Math.abs(v - d.data[j])) }); x.putImageData(d, 0, 0) } return max })()"
+# Шейдеры разных видов: дописанная защитой строка не должна их ломать.
+DRAWN = r"""(() => { const V1 = 'attribute vec2 p; void main() { gl_Position = vec4(p, 0., 1.); }', V2 = '#version 300 es\nin vec2 p; void main() { gl_Position = vec4(p, 0., 1.); }', M = 'precision mediump float;\n', M2 = '#version 300 es\n' + M, C = 'vec4(.2, .4, .6, 1.)';
+  const kinds = { 'обычный': [V1, M + `void main() { gl_FragColor = ${C}; }`], 'ранний выход': [V1, M + `void main() { gl_FragColor = ${C}; if (gl_FragCoord.x >= 0.) return; gl_FragColor = vec4(1.); }`],
+    'gl_FragData': [V1, M + `void main ( void ) { gl_FragData[0] = ${C}; }`], 'комментарии': [V1 + ' // конец void main()', M + `/* gl_FragData void main() */ void main() { gl_FragColor = ${C}; } // void main() {}`],
+    'два main': [V1, M + `#ifdef A\nvoid main() { gl_FragColor = vec4(1.); }\n#else\nvoid main() { gl_FragColor = ${C}; }\n#endif`], 'WebGL 2': [V2, M2 + `out vec4 color; void main() { color = ${C}; }`],
+    'three.js': [V2, M2 + `layout(location = 0) out highp vec4 pc_fragColor;\n#define gl_FragColor pc_fragColor\nvoid main() { gl_FragColor = ${C}; }`], 'out под условием': [V2, M2 + `#ifdef B\nout vec4 no;\n#endif\n#ifndef B\nout vec4 yes;\n#endif\nvoid main() { yes = ${C}; }`],
+    'два выхода': [V2, M2 + `layout(location = 0) out vec4 color; layout(location = 1) out uvec4 ids; void main() { color = ${C}; ids = uvec4(1u); }`], 'макрос': ['#define MAIN void main()\nattribute vec2 p; MAIN { gl_Position = vec4(p, 0., 1.); }', M + `void main() { gl_FragColor = ${C}; }`] };
+  const out = {};
+  for (const k in kinds) { const gl = document.createElement('canvas').getContext(kinds[k][0] === V2 ? 'webgl2' : 'webgl'), g = gl.createProgram(); let e = '';
+    kinds[k].forEach((code, i) => { const s = gl.createShader(i ? gl.FRAGMENT_SHADER : gl.VERTEX_SHADER); gl.shaderSource(s, code); gl.compileShader(s); gl.attachShader(g, s); if (gl.getShaderSource(s) !== code) e += 'страница видит чужой текст '; if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) e += gl.getShaderInfoLog(s) });
+    gl.linkProgram(g); if (!gl.getProgramParameter(g, gl.LINK_STATUS)) e += gl.getProgramInfoLog(g); gl.useProgram(g); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    const at = gl.getAttribLocation(g, 'p'); gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 0, 0); gl.drawArrays(gl.TRIANGLES, 0, 3); const d = new Uint8Array(4); gl.readPixels(4, 4, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, d); out[k] = e || d.join() }
+  return out })()"""
 NATIVE = r"""[HTMLCanvasElement.prototype.toDataURL, CanvasRenderingContext2D.prototype.getImageData, WebGLRenderingContext.prototype.readPixels, WebGLRenderingContext.prototype.getParameter,
   AudioBuffer.prototype.getChannelData, Object.getOwnPropertyDescriptor(TextMetrics.prototype, 'width').get].every(f => /\[native code\]/.test(Function.prototype.toString.call(f)))"""
 IFRAME = """(() => { const f = document.body.appendChild(document.createElement('iframe')); return f.contentWindow.HTMLCanvasElement.prototype.toDataURL })()"""
@@ -113,6 +143,17 @@ try:
         const all = x.getImageData(0, 0, 90, 90).data, p = x.getImageData(20, 30, 40, 1).data; return p.every((v, i) => v === all[(30 * 90 + 20) * 4 + i]) })()"""))
     check("ошибки прежние", page.js("""(async () => { const c = document.createElement('canvas'); c.width = 0; const i = new Image(); i.src = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg"/>'; let n = ''; try { HTMLCanvasElement.prototype.toDataURL.call({}) } catch (e) { n = e.name } return c.toDataURL() + n })()""") == "data:,TypeError")
     clean = page.js(PRINTS + f"({{ HTMLCanvasElement: {{ prototype: {{ toDataURL: {IFRAME}, toBlob: HTMLCanvasElement.prototype.toBlob }} }}, CanvasRenderingContext2D, OffscreenCanvas }})")
+    # Способы убрать искажение: каждый должен дать не настоящий рисунок, а при новом заходе другой.
+    page.go("http://news.test/", 0.6)
+    first = page.js(REMOVE)
+    guard(canvas=False, audio=False); page.go("http://news.test/", 0.6)
+    exact = page.js(REMOVE)
+    guard(canvas=True, audio=True); page.go("http://news.test/", 0.6)
+    second = page.js(REMOVE)
+    check("искажение не убрать", not (weak := [k for k in exact if exact[k] in (first[k], second[k]) or first[k] == second[k]]), weak or list(exact))
+    check("после перезаписей рисунок не портится", (drift := page.js(DRIFT)) <= 8, drift)
+    drawn = page.js(DRAWN)
+    check("дописанные шейдеры рисуют то же самое", all(v == "51,102,153,255" for v in drawn.values()), drawn)
     check("через пустой фрейм не обойти", clean["toDataURL"] != real["toDataURL"])
 
     # --- Фоновые потоки ---
@@ -201,11 +242,14 @@ try:
     popup.js("document.getElementById('tab-security').click()")
     guards = "chrome.storage.local.get('guard').then(s => ['ports', 'miner', 'webrtc', 'links', 'shorts', 'loggers', 'cookies', 'timezone', 'canvas', 'gpu', 'audio'].map(n => +!!s.guard[n]).join(''))"
     boxes = "['ports', 'miner', 'webrtc', 'links', 'shorts', 'loggers', 'cookies', 'timezone', 'canvas', 'gpu', 'audio'].map(n => +document.getElementById('guard-' + n).checked).join('')"
-    def press(code):
-        popup.js(code); time.sleep(0.5)
-        return popup.js(guards), popup.js(boxes)
-    check("«Включить всё» и «Выключить всё»", press("document.getElementById('guard-all').click()") == ("11111111111",) * 2 and press("document.getElementById('guard-all').click()") == ("00000000000",) * 2)
-    check("переключатель включает одну защиту", press("document.getElementById('guard-canvas').click()") == ("00000000100",) * 2 and prints()[0]["gpu"] == real["gpu"])
+    def press(code, want):
+        popup.js(code)
+        for _ in range(50): # до пяти секунд: под нагрузкой запись настроек не мгновенная
+            time.sleep(0.1)
+            if (got := (popup.js(guards), popup.js(boxes))) == (want, want): return True
+        return got
+    check("«Включить всё» и «Выключить всё»", press("document.getElementById('guard-all').click()", "11111111111") is True and press("document.getElementById('guard-all').click()", "00000000000") is True)
+    check("переключатель включает одну защиту", press("document.getElementById('guard-canvas').click()", "00000000100") is True and prints()[0]["gpu"] == real["gpu"])
     names = "[...document.querySelectorAll('#allowed-list span')].map(e => e.textContent).join()"
     def add(text):
         popup.js(f"document.getElementById('allowed-input').value = '{text}'; document.querySelector('#allowed-form button').click()"); time.sleep(0.4)
@@ -222,7 +266,7 @@ try:
         if popup.js("!document.getElementById('toast').hidden && !document.getElementById('undo').hidden"): break
         time.sleep(0.1)
     popup.js("document.getElementById('undo').click()")
-    for _ in range(20):
+    for _ in range(50):
         time.sleep(0.1)
         if "," in popup.js(names): break
     check("удаление и возврат исключения", gone == "news.test" and popup.js(names) == "news.test,other.test", gone)

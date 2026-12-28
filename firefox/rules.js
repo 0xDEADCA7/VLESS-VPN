@@ -107,7 +107,7 @@ chrome.webRequest.onBeforeRequest.addListener((request) => (rulesLoaded ? judge(
 
 // Страница добавляет подмену только в потоки из blob: и data:. Файл потока дописываем по дороге:
 // его адрес и правила сайта остаются прежними. В Chrome менять ответ сервера нельзя.
-const WORKER_GUARDS = /^guards\/(canvas|gpu|zones|bits\/\d|timezone|workers)\.js$/;
+const WORKER_GUARDS = /^guards\/(seed|canvas|gpu|zones|bits\/\d|timezone|workers)\.js$/;
 const covers = (pattern, host) => {
   const name = pattern.slice(4, -2); // «*://*.site.ru/*»
   return pattern === "<all_urls>" || (name.startsWith("*.") ? host === name.slice(2) || host.endsWith(name.slice(1)) : host === name);

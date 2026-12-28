@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Проверка защиты браузера</title>
 <script>
-  // Эта же страница открывается во фрейме, чтобы узнать, дошли ли до неё метки слежки из адреса.
+  // Эта же страница открывается во фрейме, чтобы узнать, дошли ли до неё метки трекинга из адреса.
   if (location.search.includes("marks=1")) { parent.postMessage({ marks: location.search }, "*"); document.documentElement.hidden = true; throw new Error("только проверка меток"); }
 </script>
 <style>
@@ -94,7 +94,7 @@
   .info .state, .wait .state { color: var(--soft); font-weight: 400; }
   .more td { padding: 0 18px 12px var(--indent); font-size: 15px; line-height: 1.5; }
   .more p { max-width: 76ch; margin: 0; }
-  .more .detail { margin-top: 4px; color: var(--soft); font-size: 14px; overflow-wrap: anywhere; white-space: pre-line; }
+  .more .detail { margin-top: 4px; color: var(--soft); max-height: 19em; font-size: 14px; overflow: auto; overflow-wrap: anywhere; white-space: pre-line; }
   .problems :is(tr.ok, tr.info, tr.wait), .problems :is(tr.ok, tr.info, tr.wait) + .more, .problems .calm { display: none; }
   .ask { color: var(--soft); }
   .ask::before { content: "  "; white-space: pre; }
@@ -137,11 +137,12 @@
       <p>Что сайты узнают о вас и какая реклама загружается. Нажмите на любую строку, чтобы увидеть объяснение.</p>
     </div>
     <div class="scores">
-      <div class="score">Защита от слежки<b id="score-print">…</b></div>
+      <div class="score">Защита от трекинга<b id="score-print">…</b></div>
       <div class="score">Защита от рекламы<b id="score-ads">…</b></div>
     </div>
     <div class="tools">
       <button class="main" id="again">Проверить ещё раз</button>
+      <button id="holes">Проверить уязвимости</button>
       <button id="problems" aria-pressed="false">Только проблемы</button>
       <button id="fold">Развернуть всё</button>
       <button id="copy">Копировать отчёт</button>
@@ -157,7 +158,7 @@
   <div id="groups"></div>
   <footer>
     <p>Рекламный адрес мог остановить не блокировщик, а браузер, антивирус, DNS или провайдер. Чтобы оценить само расширение, выключите его, повторите проверку и сравните.</p>
-    <p>Код рекламы не запускается. Результаты никуда не отправляются, IP-адреса в отчёт не попадают. Строки «Без оценки» на счёт не влияют.</p>
+    <p>Код рекламы не запускается. Результаты никуда не отправляются, IP-адреса в отчёт не попадают. Уязвимости определяются по версии браузера: сами ошибки никто не запускает. Строки «Без оценки» на счёт не влияют.</p>
     <p>Не проверяются сторонние cookie, реклама внутри YouTube и VK и трекеры, спрятанные под адресом самого сайта.</p>
   </footer>
 </div>
@@ -311,6 +312,30 @@ const drawing = [
     // Однотонный квадрат сжимается почти в ничего, а с искажениями в разы больше.
     const noisy = [data.length > 1100, blob.size > 800];
     return noisy.every(Boolean) ? ok("Сайт получает искажённый файл") : noisy.some(Boolean) ? warn("Искажён только один из двух способов сохранения", "Частично", "Проверяются функции toDataURL и toBlob.") : bad("Сайт получает точный файл");
+  }],
+  ["Стойкость искажения", "Слабое искажение можно убрать: округлить цвета или нарисовать картинку много раз и сравнить. Тогда сайт получит точный рисунок, хотя защита включена.", async () => {
+    await ready;
+    if (!seen.page?.canvasNoise) return info("Рисунок не искажается, проверять нечего");
+    const paint = (win, shift, draw) => {
+      const canvas = Object.assign(win.document.createElement("canvas"), { width: 160, height: 60 }), ctx = canvas.getContext("2d");
+      ctx.translate(shift, shift);
+      draw(ctx);
+      return ctx.getImageData(shift, shift, 120, 40).data;
+    };
+    const text = (ctx) => { ctx.fillStyle = "#fff"; ctx.fillRect(-20, -20, 200, 100); ctx.fillStyle = "#069"; ctx.font = "20px Arial"; ctx.fillText("Cwm fjord 123", 4, 26); };
+    // Полосы известных цветов: видно, насколько далеко ответ от правды.
+    const shade = (x) => x * 37 % 256;
+    const stripes = paint(window, 0, (ctx) => { for (let x = 0; x < 120; x++) { ctx.fillStyle = `rgb(${shade(x)}, ${shade(x)}, ${shade(x)})`; ctx.fillRect(x, 0, 1, 40); } });
+    const rounded = stripes.every((value, i) => i % 4 === 3 || (value & 254) === (shade((i >> 2) % 120) & 254));
+    const frame = make("iframe");
+    lab.append(frame);
+    const shots = [0, 3, 7, 12].map((shift) => paint(window, shift, text)).concat(paint(frame.contentWindow, 0, text));
+    // Узнают по краям букв, поэтому сравниваем только их: ровную заливку сайт и так знает.
+    const near = (i) => [(i >> 2) % 120 && -4, (i >> 2) % 120 < 119 && 4, -480, 480]; // за край строки не заходим
+    const edge = (i) => near(i).some((step) => Math.abs(shots[0][i] - (shots[0][i + step] ?? shots[0][i])) > 16);
+    const differs = shots.some((shot) => shot.some((value, i) => value !== shots[0][i] && edge(i)));
+    const found = [rounded && "округлением цветов", differs && "повторным рисованием"].filter(Boolean);
+    return found.length ? warn(`Убирается ${found.join(" и ")}`, "Можно убрать", "Рисунок повторён со сдвигом на 0, 3, 7 и 12 точек и во вложенной странице. Если ответы разные, их можно усреднить.") : ok("Не убирается ни округлением цветов, ни повторным рисованием", "Держится");
   }],
   ["Трёхмерная сцена (WebGL)", "Сайт просит видеокарту нарисовать сцену и считывает её точки. Результат зависит от модели видеокарты и драйвера.", noiseTest("glNoise", "точный рисунок", "искажённый")],
   ["Модель видеокарты", "Браузер называет сайту видеокарту. Вместе с экраном и шрифтами это сильно сужает круг похожих компьютеров.", async () => {
@@ -574,6 +599,175 @@ const follow = [
   ["Просьба не следить", "Браузер может просить сайты не продавать данные о вас (сигнал Global Privacy Control). В большинстве стран выполнять её они не обязаны.", async () => (navigator.globalPrivacyControl ? ok("Отправляется", "Включена") : info("Не отправляется"))],
 ];
 
+/* ---------- Новые методы ---------- */
+
+const middle = (list) => [...list].sort((a, b) => a - b)[list.length >> 1];
+const ms = (value) => `${number(value, value < 10 ? 2 : 0)} мс`;
+const NO_GL = "Браузер не даёт сайтам видеокарту";
+
+// Собирает шейдеры с такими номерами и возвращает время каждого. Работает и в изолированной странице, куда передаётся текстом.
+async function buildShaders(numbers) {
+  const gl = document.createElement("canvas").getContext("webgl");
+  if (!gl) return null;
+  const build = (n) => {
+    let body = "";
+    for (let i = 0; i < 12; i++) body += `c += sin(c * ${(n % 9973 + i * 1.37).toFixed(4)} + p.yxy * ${(n % 997 + i * 0.71).toFixed(4)}) * cos(c.zxy * ${(i + 1.13).toFixed(3)}); for (int k = 0; k < 5; k++) { c = fract(c * 1.${n % 89 + 10} + c.yzx); }`;
+    const program = gl.createProgram();
+    for (const [type, code] of [[gl.VERTEX_SHADER, "attribute vec4 p; void main() { gl_Position = p; }"], [gl.FRAGMENT_SHADER, `precision highp float; void main() { vec2 p = gl_FragCoord.xy * 0.0078; vec3 c = vec3(p, ${(n / 1000).toFixed(3)}); ${body} gl_FragColor = vec4(c, 1.0); }`]]) {
+      const shader = gl.createShader(type);
+      gl.shaderSource(shader, code); gl.compileShader(shader); gl.attachShader(program, shader);
+    }
+    const start = performance.now();
+    gl.linkProgram(program); gl.getProgramParameter(program, gl.LINK_STATUS); gl.useProgram(program); gl.drawArrays(gl.POINTS, 0, 1);
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    return performance.now() - start;
+  };
+  build(1);
+  const times = [];
+  for (const n of numbers) { times.push(build(n)); await new Promise((done) => setTimeout(done, 10)); }
+  return times;
+}
+
+// Рисует тяжёлую сцену в фоновом потоке, пока его не остановят.
+function loadGpu() {
+  const gl = new OffscreenCanvas(1024, 1024).getContext("webgl");
+  if (!gl) return postMessage("нет");
+  const program = gl.createProgram();
+  for (const [type, code] of [[gl.VERTEX_SHADER, "attribute vec2 p; void main() { gl_Position = vec4(p, 0.0, 1.0); }"], [gl.FRAGMENT_SHADER, "precision highp float; void main() { vec3 c = gl_FragCoord.xyx * 0.001; for (int i = 0; i < 400; i++) c = sin(c.yzx * 1.7 + 0.3); gl_FragColor = vec4(c, 1.0); }"]]) {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, code); gl.compileShader(shader); gl.attachShader(program, shader);
+  }
+  gl.linkProgram(program); gl.useProgram(program);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  let repeats = 1; // подбираем под мощность видеокарты: около 10 мс на кадр
+  const frame = () => {
+    const start = performance.now();
+    for (let i = 0; i < repeats; i++) gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    return performance.now() - start;
+  };
+  frame();
+  while (frame() < 10 && repeats < 2000) repeats *= 2;
+  postMessage("рисую");
+  setInterval(() => { for (const end = performance.now() + 30; performance.now() < end;) frame(); }, 0);
+}
+
+// Среднее время записи 4 КБ в скрытый файл сайта: в память и с ожиданием, пока данные дойдут до диска.
+async function timeDisk() {
+  const folder = await navigator.storage.getDirectory(), name = "check-" + Math.random();
+  const file = await (await folder.getFileHandle(name, { create: true })).createSyncAccessHandle();
+  const block = crypto.getRandomValues(new Uint8Array(4096));
+  const times = [false, true].map((flush) => {
+    const start = performance.now();
+    for (let i = 0; i < 40; i++) { file.write(block, { at: i * 4096 }); if (flush) file.flush(); }
+    return (performance.now() - start) / 40;
+  });
+  file.close();
+  await folder.removeEntry(name);
+  postMessage(times);
+}
+function inWorker(job) {
+  const url = URL.createObjectURL(new Blob([job === timeDisk ? `(${job})().catch((e) => postMessage(e.name))` : `(${job})()`], { type: "text/javascript" }));
+  return new Worker(url);
+}
+
+// Расширения из списка, который проверял LinkedIn, и файл каждого, открытый для сайтов.
+const EXTENSIONS = {
+  Grammarly: "kbfnbcaeplbcioakkpcpgfkobkghlhen/src/css/gOS-sandbox.styles.css", DeepL: "cofdbpoegempjloogbagkncekinflcnj/images/arrow-down-black.svg",
+  LanguageTool: "oldceeleldhonbafppcapldpdifcinji/content/languagetool/injector.js", QuillBot: "iidnbdjijdkbmajdffnidomddglmieko/quillClassic.js",
+  Loom: "liecbddmkiiihnedobmlmillhodjkdmb/html/bubble.html", "Stands AdBlocker": "lgblnfidahcdcjddiepkckcfdhpknnjh/views/web_accessible/common/font.css",
+  "Super Ad Blocker": "cmdgdghfledlbkbciggfjblphiafkcgg/web_accessible_resources/noopcss.css", "VPN Unlimited": "mpcaainmfjjigeicjnlkdfajbioopjko/icons/app_icon_normal_16.png",
+  "Zoho Vault": "igkpcodhieompeloncfnbekccinhapdb/html/tab/devtools.html", Calendly: "cbhilkcodigmigfbnphipnnmamjfkipp/module_async_cleanup.js",
+  "Save to Notion": "ldmmifpegigmeammaeckplhnjbbpccmm/modal/modal.html", Sider: "difoiogjjojoaoomphldepapgpbgkhkb/assets/cross-cursor-Y4XPJ37V.png",
+  MaxAI: "mhnlakgilnojmhinhkckjpncpbhabphi/chunks/7NCZ736D.js", Merlin: "camppjleccjaphfdbohjdohecfnoikec/assets/index-cebfbf65.js",
+  HARPA: "eanggfilgoajaocelnaflolkadkeghjp/img/commands/rate-f.svg", Magical: "iibninhmiggehlcdolcilmhacighjamp/assets/all-icon.svg",
+  "Text Blaze": "idgadaccgipmpannjkmfddolnnhmeklj/js/tbremap.js", "Compose AI": "ddlbpiadoechcolndfeaonajmngmhblj/assets/expandableCaret-right.svg",
+  Scribe: "okfkdaglfjjjfefdcppliegebpoegaii/assets/getExtensionStatus-1ed3356e.js", "Otter.ai": "bnmojkbbkkonlmlfgejehefjldooiedp/assets/img/svg-icons/display-settings-close.svg",
+  Similarweb: "ejcibmoopiblhpjkjfpdopfdnlaoolfc/icons/favicon_128.png", Huntr: "mihdfbecejheednfigjpdacgeilhlmnf/assets/huntr-logo-purple.png",
+  Teal: "opafjjlpbiaicbbgifbejoochmmeikep/images/menu.svg", "Apollo.io": "alhgpfoeiimagjlnfekdhkjlkiomcapa/img/empty-states/google_calendar_empty_state_block1.svg",
+};
+
+// Четвёртое поле: замер времени. Такие проверки идут последними и по одной, чтобы не мешать друг другу.
+const fresh = [
+  ["Метка в кэше видеокарты", "Видеокарта запоминает уже собранные шейдеры, маленькие программы для рисования. Сайт может оставить там метку, а другой прочитает её по скорости сборки. Очистка cookie эту метку не стирает.", async () => {
+    const known = Array.from({ length: 6 }, () => 1e6 + Math.floor(Math.random() * 8e7)), unknown = known.map((n) => n + 3);
+    if (!await buildShaders(known)) return ok(NO_GL);
+    const key = Math.random(), frame = make("iframe", { srcdoc: `<script>(${buildShaders})(${JSON.stringify(known.flatMap((n, i) => [n, unknown[i]]))}).then((times) => parent.postMessage({ key: ${key}, times }, "*"))<\/script>` });
+    frame.setAttribute("sandbox", "allow-scripts");
+    const answer = new Promise((done) => addEventListener("message", ({ data }) => { if (data?.key === key) done(data.times); }));
+    lab.append(frame);
+    const times = await limit(answer, 12000);
+    if (!times) return info(times === null ? "Изолированной странице видеокарту не дали" : "Проверка не ответила", "Нет ответа");
+    const old = middle(times.filter((_, i) => i % 2 === 0)), first = middle(times.filter((_, i) => i % 2));
+    const detail = `Медиана по 6 шейдерам на изолированной странице: уже собранные на этой странице ${ms(old)}, новые ${ms(first)}. Метод ShaderGhost, 2026 год.`;
+    if (first < 3) return info("Шейдеры собираются слишком быстро, разницу не измерить", "Без оценки", detail);
+    return old < first * 0.88 ? bad("Другой сайт сможет прочитать метку", "Видно", detail) : ok("Другой сайт метку не увидит", "Закрыто", detail);
+  }, true],
+  ["Загрузка видеокарты", "Страница отправляет видеокарте мелкие задания и замечает, когда она занята другим. По рисунку этих задержек исследователи угадывали открытые сайты и видео на YouTube.", async () => {
+    const gl = make("canvas", { width: 16, height: 16 }).getContext("webgl");
+    if (!gl || !window.OffscreenCanvas) return ok(NO_GL);
+    const pixel = new Uint8Array(4);
+    const sample = async (time) => {
+      const times = [];
+      for (const end = performance.now() + time; performance.now() < end;) {
+        const start = performance.now();
+        for (let i = 0; i < 10; i++) { gl.clear(gl.COLOR_BUFFER_BIT); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); }
+        times.push((performance.now() - start) / 10);
+        await sleep(0);
+      }
+      return times.reduce((sum, value) => sum + value, 0) / times.length;
+    };
+    await sample(150);
+    const calm = await sample(400), worker = inWorker(loadGpu);
+    const event = await once(worker, "message", 5000);
+    if (event?.data !== "рисую") { worker.terminate(); return info("Не удалось занять видеокарту для сравнения"); }
+    const busy = await sample(500);
+    worker.terminate();
+    const detail = `Среднее время одного задания: в покое ${ms(calm)}, пока рисует другой поток ${ms(busy)}. Метод GPUScope, 2026 год. Закрыть его может только сам браузер.`;
+    return busy > calm * 1.5 ? bad("Сайт заметит, что видеокарта занята", "Видно", detail) : ok("Задержки почти не меняются", "Закрыто", detail);
+  }, true],
+  ["Работа диска", "Сайт без разрешения создаёт на диске большой скрытый файл и читает его. Когда диском пользуются другие программы, чтение замедляется, и по этим задержкам угадывали открытые сайты и программы.", async () => {
+    if (!navigator.storage?.getDirectory) return ok("Браузер не даёт сайту хранить файлы");
+    const times = await limit(once(inWorker(timeDisk), "message", 8000), 8000);
+    if (!Array.isArray(times?.data)) return times ? ok("Браузер не даёт сайту хранить файлы", "Скрыто", `Ответ браузера: ${times.data}.`) : info("Проверка не ответила", "Нет ответа");
+    const { quota } = await navigator.storage.estimate(), size = quota / 2 ** 30, [memory, disk] = times.data;
+    const detail = `Хранилище OPFS: до ${number(size, 0)} ГБ без разрешения. Запись 4 КБ: ${ms(memory)}, с ожиданием диска ${ms(disk)}. Метод FROST, 2026 год: файл должен быть больше оперативной памяти. Закрыть его может только сам браузер.`;
+    if (size <= 2) return ok(`Сайту доступно не больше ${number(size)} ГБ, для метода этого мало`, "Закрыто", detail);
+    if (disk > 0.1 && disk > memory * 3) return bad(`Сайт видит, сколько длится запись на диск: ${ms(disk)}`, "Видно", detail);
+    return size > (navigator.deviceMemory ?? 16) ? bad(`Сайт может без спроса занять до ${number(size, 0)} ГБ`, "Возможно", detail) : warn(`Сайт может занять до ${number(size, 0)} ГБ, этого хватит не на каждом компьютере`, "Частично", detail);
+  }, true],
+  ["Класс процессора", "Chrome с версии 152 сообщает сайтам, насколько мощный у вас процессор, числом от 1 до 4.", async () => {
+    if (!("cpuPerformance" in navigator)) return ok("Браузер не сообщает");
+    return navigator.cpuPerformance ? bad(`Класс ${navigator.cpuPerformance} из 4`, "Видно", "Свойство navigator.cpuPerformance.") : ok("Браузер отвечает «неизвестно»");
+  }],
+  ["Встроенный ИИ", "В новых версиях Chrome есть своя языковая модель, но только на мощных компьютерах. Сайт может спросить, доступна ли она.", async () => {
+    if (!window.LanguageModel?.availability) return ok("Браузер не сообщает");
+    const answer = await limit(LanguageModel.availability().catch((e) => e.name), 4000, "нет ответа"), detail = `Ответ LanguageModel.availability(): ${answer}.`;
+    return ["available", "downloadable", "downloading"].includes(answer) ? bad("Доступен: значит, компьютер мощный", "Видно", detail) : warn("Недоступен: сайт узнаёт и это", "Частично", detail);
+  }],
+  ["Установленные расширения", "Сайт пробует открыть файлы популярных расширений. Если файл открылся, расширение у вас стоит. Так LinkedIn проверял тысячи расширений.", async () => {
+    if ("mozInnerScreenX" in window) return ok("В Firefox у расширений случайные адреса, так их не найти");
+    const names = Object.keys(EXTENSIONS);
+    const found = (await Promise.all(names.map((name) => limit(fetch(`chrome-extension://${EXTENSIONS[name]}`).then(() => name, () => ""), 4000, "")))).filter(Boolean);
+    return found.length ? bad(`Сайт видит: ${found.join(", ")}`) : info(`Не найдено ни одного из ${names.length} проверенных`, "Без оценки", `Проверены: ${names.join(", ")}. Другие расширения сайт может найти.`);
+  }],
+  ["Программы на компьютере", "Сайт может обратиться к программам на вашем устройстве через адрес 127.0.0.1. Так приложения Meta и Яндекса на Android связывали посещённые сайты с аккаунтом.", async () => {
+    if (["localhost", "127.0.0.1", ""].includes(location.hostname)) return info("Проверяется только на странице из интернета");
+    for (const name of ["loopback-network", "local-network-access"]) {
+      const access = await navigator.permissions?.query({ name }).catch(() => null);
+      if (access) return access.state === "granted" ? bad("Вы разрешили этому сайту доступ", "Открыто") : ok(access.state === "denied" ? "Доступ запрещён" : "Браузер сначала спросит разрешение", "Закрыто", `Разрешение ${name}: ${access.state}.`);
+    }
+    const start = performance.now();
+    await limit(fetch("http://127.0.0.1:12387/", { mode: "no-cors" }).catch(() => {}), 4000);
+    const time = performance.now() - start, detail = `Попытка соединения с портом 12387 длилась ${ms(time)}.`;
+    // Windows отвечает о закрытом порте не раньше чем через полсекунды, поэтому быстрый отказ значит, что запрос остановили.
+    if (time > 200) return bad("Браузер пропускает такие запросы", "Открыто", detail);
+    return navigator.userAgent.includes("Windows") ? ok("Запрос остановлен", "Закрыто", detail) : info("На этой системе не отличить запрет от закрытого порта", "Без оценки", detail);
+  }],
+];
+
 // Спрашивает внешнюю службу, поэтому только по кнопке.
 const dns = [["DNS-серверы", "DNS находит адрес сайта по его имени, и владелец сервера видит, какие сайты вы открываете. Если это ваш провайдер, запросы идут мимо VPN.", async () => {
   const id = (await fetch("https://bash.ws/id").then((r) => r.text())).trim();
@@ -605,7 +799,7 @@ const traces = [
     return found.length ? warn(`Сайт заметит ${plural(found.length, "подмену", "подмены", "подмен")}`, "Заметно", `Изменены функции: ${found.join(", ")}.`) : ok("Не найдены", "Незаметно");
   }],
   ["Узнают ли вас снова", "Страница сравнивает ваши признаки с прошлой проверкой. Если они те же, сайт узнает вас и без cookie.", async () => {
-    await Promise.all(jobs.filter((job) => job.group !== traces && job.auto).map((job) => job.done));
+    await Promise.all(jobs.filter((job) => job.group !== traces && job.auto && !job.slow).map((job) => job.done));
     const keys = Object.keys(now);
     if (!Object.keys(before).length) return info("Нажмите «Проверить ещё раз», чтобы сравнить два захода");
     const same = keys.filter((key) => before[key] === now[key]).length;
@@ -756,6 +950,124 @@ const danger = [
   advert("Скрытый майнинг", "Coinhive добывал криптовалюту на компьютерах посетителей. Сервис закрыт, но его адрес остался во многих списках.", ["request", "https://coinhive.com/lib/coinhive.min.js"]),
 ];
 
+/* ---------- Уязвимости: сверка версии браузера с открытыми списками CVE ---------- */
+
+const later = (a, b) => { // сравнение версий «157.0.8103.50»; null: по известной части не понять
+  const [x, y] = [a, b].map((text) => text.split(".").map(Number));
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    if (i >= x.length) return y.slice(i).some(Boolean) ? null : 0;
+    if (x[i] !== (y[i] ?? 0)) return x[i] - (y[i] ?? 0);
+  }
+  return 0;
+};
+const json = (url) => fetch(url, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`сервер ответил ${r.status}`))));
+
+// Название, точная версия (сколько её видно сайту) и основа браузера.
+async function engine() {
+  const agent = navigator.userAgent, firefox = agent.match(/Firefox\/(\d+)\.(\d+)/), chrome = agent.match(/Chrome\/(\d+)/);
+  if (firefox) return { name: "Firefox", version: firefox[2] === "0" ? firefox[1] : `${firefox[1]}.${firefox[2]}`, base: "firefox" };
+  if (!chrome) return null;
+  const { fullVersionList = [] } = await navigator.userAgentData?.getHighEntropyValues(["fullVersionList"]).catch(() => ({})) ?? {};
+  return { name: "Chromium", version: fullVersionList.find(({ brand }) => brand === "Chromium")?.version ?? chrome[1], base: "chrome" };
+}
+
+// Все CVE за все годы, которые есть в этой версии: база отбирает сама. За раз отдаёт не больше 2000,
+// а чаще пяти раз за полминуты не отвечает, поэтому запросы идут по одному.
+async function nvd(product, version, from = 0) {
+  const { vulnerabilities, totalResults } = await json(`https://services.nvd.nist.gov/rest/json/cves/2.0?virtualMatchString=${product}&versionStart=${version}&versionStartType=including&startIndex=${from}`)
+    .catch(() => { throw new Error("база NVD не ответила. Она принимает мало запросов подряд, попробуйте через полминуты"); });
+  const next = from + vulnerabilities.length;
+  const list = vulnerabilities.flatMap(({ cve }) => {
+    const versions = fixedIn(cve, product, version);
+    const level = cve.descriptions[0]?.value.match(/severity: (\w+)/)?.[1].toLowerCase();
+    return versions?.length ? [{ id: cve.id, level, fixed: newest(versions), attacked: !!cve.cisaExploitAdd }] : [];
+  });
+  return vulnerabilities.length && next < totalResults ? list.concat(await nvd(product, version, next)) : list;
+}
+const fixedIn = (cve, product, version) => cve.configurations?.flatMap(({ nodes }) => nodes.flatMap(({ cpeMatch }) => cpeMatch))
+  .filter(({ criteria, versionStartIncluding: since, versionEndExcluding }) => criteria.startsWith(`${product}:`) && !criteria.includes(":esr:") && versionEndExcluding && !(since && later(version, since) < 0)).map((match) => match.versionEndExcluding.replace(/(\.0)+$/, ""));
+const newest = (versions) => versions.reduce((a, b) => (later(b, a) > 0 ? b : a));
+
+// Бюллетени Mozilla: в NVD ошибки Firefox попадают с опозданием в месяцы. Читаем от новых к старым,
+// пока исправления новее своей версии; то, что старше прошлого года, в NVD уже есть.
+async function mozilla(version) {
+  const folder = "mozilla/foundation-security-advisories", now = new Date().getFullYear();
+  const years = await Promise.all([now, now - 1].map((year) => json(`https://api.github.com/repos/${folder}/contents/announce/${year}`).catch((e) => { if (year < now) throw e; return []; })));
+  const order = ({ name }) => name.match(/\d+/g).reduce((sum, part) => sum * 1000 + +part, 0);
+  const files = years.flat().filter(({ name }) => /^mfsa\d+-\d+\.yml$/.test(name)).sort((a, b) => order(b) - order(a));
+  const list = new Map();
+  for (let from = 0, more = true; more && from < files.length; from += 40) {
+    more = false;
+    for (const text of await Promise.all(files.slice(from, from + 40).map(({ download_url: url }) => fetch(url).then((r) => (r.ok ? r.text() : Promise.reject(new Error(`сервер ответил ${r.status}`))))))) {
+      const fixed = text.match(/^fixed_in:\s*\n(?:- .*\n)*?- Firefox (\d[\d.]*)\s*$/m)?.[1];
+      if (!fixed || later(version, fixed) >= 0 && later(version, fixed) !== null) continue;
+      more = true;
+      for (const [, id, body] of text.matchAll(/^ {2}(CVE-[\d-]+):\n((?: {3,}.*\n?|\n)*)/gm)) list.set(id, { id, fixed, level: body.match(/^ {4}impact: (\w+)/m)?.[1] });
+    }
+  }
+  return list;
+}
+
+const LEVELS = { critical: "критическая", high: "высокая", moderate: "средняя", medium: "средняя", low: "низкая" };
+const RANKS = Object.keys(LEVELS);
+const describeCve = ({ id, level, fixed }) => `${id}${LEVELS[level] ? `, опасность ${LEVELS[level]}` : ""}, исправлена в ${fixed}`;
+const writeList = (list) => list.toSorted((a, b) => (RANKS.indexOf(a.level) + 9) % 9 - (RANKS.indexOf(b.level) + 9) % 9).map(describeCve).join("\n");
+// Точно открытые и те, о которых по видимой части версии не понять.
+const sortOut = (list, version) => ({ open: list.filter(({ fixed }) => later(version, fixed) < 0), unclear: list.filter(({ fixed }) => later(version, fixed) === null) });
+
+// Один ответ на все строки. Не вышло: следующее нажатие спросит заново.
+let known;
+const ask = () => (known ??= (async () => {
+  const own = await engine();
+  if (!own) return null;
+  const isFirefox = own.base === "firefox";
+  const system = /Mac/.test(navigator.platform) ? "mac" : /Win/.test(navigator.platform) ? "win" : /Android/.test(navigator.userAgent) ? "android" : "linux";
+  const [latest, base, bulletins] = await Promise.all([
+    isFirefox ? json("https://product-details.mozilla.org/1.0/firefox_versions.json") : json(`https://versionhistory.googleapis.com/v1/chrome/platforms/${system}/channels/stable/versions?pageSize=1`).then(({ versions }) => versions[0].version),
+    nvd(isFirefox ? "cpe:2.3:a:mozilla:firefox" : "cpe:2.3:a:google:chrome", own.version),
+    isFirefox ? mozilla(own.version) : new Map(),
+  ]);
+  const list = base.map((cve) => ({ ...cve, ...bulletins.get(cve.id) })).concat([...bulletins.values()].filter(({ id }) => !base.some((cve) => cve.id === id)));
+  // Сборка ESR выходит со старым номером и своими исправлениями, а точную версию сайтам не говорит.
+  const esr = isFirefox && [latest.FIREFOX_ESR, latest.FIREFOX_ESR115, latest.FIREFOX_ESR_NEXT].some((text) => text && parseInt(text) === parseInt(own.version));
+  return { ...own, esr, latest: isFirefox ? latest.LATEST_FIREFOX_VERSION : latest, all: sortOut(list, own.version),
+    attacked: sortOut(list.filter((cve) => cve.attacked), own.version) };
+})().catch((e) => { known = undefined; throw e; }));
+
+const compare = (answer) => async () => {
+  const data = await ask();
+  if (!data) return info("Умеем сверять только Firefox и браузеры на основе Chromium");
+  if (data.esr) return info(`Похоже на Firefox ESR ${data.version}: точную версию он сайтам не сообщает`, "Без оценки", `Сверьте сами: в меню «Справка», «О Firefox» должна быть последняя версия ESR.`);
+  return answer(data);
+};
+const source = ({ base }) => `Все годы. Источник: база NVD${base === "firefox" ? " и бюллетени безопасности Mozilla" : ""}. NVD эту страницу не проверяла и не одобряла.`;
+const unclearNote = ({ version }, list) => (list.length ? `\nНе определить: ${list.length}. Исправлены внутри версии ${version}, а сайт видит только начало номера. Полный смотрите в меню «Справка», «О Firefox».\n${writeList(list)}` : "");
+
+const found = (key) => async (data) => {
+  const { open, unclear } = data[key], detail = source(data) + (open.length ? `\n${writeList(open)}` : "") + unclearNote(data, unclear);
+  if (open.length) return bad(`Найдено: ${open.length}`, "Обновите", detail);
+  return unclear.length ? warn(`Точно ни одной, под вопросом ${unclear.length}`, "Проверьте", detail) : ok("Не найдено ни одной", "Чисто", detail);
+};
+
+const holes = [
+  ["Версия браузера", "Почти все известные ошибки закрываются обновлением, поэтому старая версия опаснее всего.", compare(async ({ name, version, latest }) => {
+    const behind = parseInt(latest) - parseInt(version), text = `${name} ${version}`, detail = "Номер берётся из ответа браузера. Если расширение его подменяет, вся сверка будет неверной.";
+    return behind <= 0 ? ok(text, "Свежая", detail) : behind === 1 ? warn(`${text}, уже выходит ${latest}`, "Есть новее", detail) : bad(`${text}, последняя ${latest}`, "Устарела", detail);
+  })],
+  ["Уязвимости вашей версии", "Все известные ошибки, которые есть в вашей версии браузера. В более новой они исправлены.", compare(found("all"))],
+  ["Используются в атаках", "Те же ошибки, но из списка CISA: через них уже взламывали настоящих людей. Любая из них опасна.", compare(found("attacked"))],
+  ["Проверка на деле: CVE-2026-6770", "Единственная ошибка из списка, которую можно безопасно проверить вживую. Firefox до версии 150 возвращал список баз сайта в порядке, одинаковом для всех сайтов, и по нему узнавали пользователей приватных окон и Tor.", async () => {
+    if (!indexedDB.databases) return ok("Ошибки нет", "Закрыта", "Браузер не показывает список баз.");
+    const names = Array.from({ length: 10 }, () => "check-" + Math.random().toString(36).slice(2));
+    const wait = (request) => new Promise((done) => { request.onsuccess = request.onerror = request.onblocked = () => done(request.result); });
+    for (const name of names) (await wait(indexedDB.open(name)))?.close();
+    const order = (await indexedDB.databases()).map(({ name }) => name).filter((name) => names.includes(name)).join();
+    for (const name of names) await wait(indexedDB.deleteDatabase(name));
+    if (!order) return ok("Ошибки нет", "Закрыта", "Браузер вернул пустой список.");
+    return order === names.join() || order === [...names].sort().join() ? ok("Ошибки нет", "Закрыта", "Базы возвращаются в обычном порядке.") : bad("Ошибка есть, обновите браузер", "Открыта", "Базы возвращаются в особенном порядке. Исправлено в Firefox 150.");
+  }],
+];
+
 /* ---------- Показ ---------- */
 
 // Раздел: название, чей счёт, подразделы. Подраздел: название, пояснение, проверки и отметка, если запускается только кнопкой.
@@ -766,7 +1078,8 @@ const PARTS = [
     ["Компьютер", "Что видно без вашего разрешения", device],
     ["Браузер и система", "Что браузер рассказывает о себе", browser],
     ["IP-адрес и местоположение", "Видно ли, где вы на самом деле", network],
-    ["Слежка на страницах", "Невидимые картинки и метки в ссылках", follow],
+    ["Трекинг на страницах", "Невидимые картинки и метки в ссылках", follow],
+    ["Новые методы", "Найдены за последние годы. Часть закроет только сам браузер", fresh],
     ["DNS", "Кто видит, какие сайты вы открываете. Через сервис bash.ws", dns, true],
     ["Заметность", "Узнают ли вас снова и видна ли сама защита", traces],
   ]],
@@ -779,6 +1092,9 @@ const PARTS = [
     ["Действия без спроса", "Что сайт может сделать без нажатия", behavior],
     ["Окна по нажатию", "На мгновение откроются пустые окна", click, true],
     ["Опасные адреса", "Код не запускается, но антивирус может предупредить", danger, true],
+  ]],
+  ["Уязвимости браузера", "holes", [
+    ["Сверка с CVE", "Все известные ошибки именно вашей версии", holes, true],
   ]],
 ];
 const jobs = [], groups = [];
@@ -802,7 +1118,7 @@ function count() {
   const tally = (list) => { const rated = list.filter((job) => RATED.includes(job.kind)); return [rated.filter((job) => job.kind === "ok").length, rated.length]; };
   for (const [, part] of PARTS) {
     const [good, all] = tally(jobs.filter((job) => job.part === part));
-    $("score-" + part).textContent = all ? `${good} из ${all}` : "…";
+    if ($("score-" + part)) $("score-" + part).textContent = all ? `${good} из ${all}` : "…"; // у уязвимостей общего счёта нет
   }
   for (const { own, box, marks, text } of groups) {
     const [good, all] = tally(own);
@@ -833,7 +1149,7 @@ const showFold = () => { $("fold").textContent = groups.some(({ box }) => !box.o
 for (const [partTitle, part, children] of PARTS) {
   const boxes = children.map(([title, about, tests, manual]) => {
     const body = make("tbody");
-    const own = tests.map(([name, why, run]) => {
+    const own = tests.map(([name, why, run, slow]) => {
       const button = make("button", { className: "name", title: "Что это?" }, name.replace(/\S+$/, ""), make("span", { textContent: name.match(/\S+$/)[0] }));
       button.setAttribute("aria-expanded", false);
       const row = make("tr", { className: "row wait" }, make("td", {}, button), make("td", { className: "value" }), make("td", { className: "state", textContent: manual ? "Не проверено" : "Проверяю…" }));
@@ -845,7 +1161,7 @@ for (const [partTitle, part, children] of PARTS) {
         button.setAttribute("aria-expanded", !more.hidden);
       });
       body.append(row, more);
-      const job = { name, run, row, detailLine, part, group: tests, auto: !manual };
+      const job = { name, run, row, detailLine, part, group: tests, auto: !manual, slow };
       jobs.push(job);
       return job;
     });
@@ -859,7 +1175,7 @@ for (const [partTitle, part, children] of PARTS) {
     const box = fold(title, false, make("summary", {}, make("h3", { textContent: title }), make("span", { className: "about", textContent: about }), make("span", { className: "total" }, ...(go ? [go] : []), marks, text)),
       make("table", {}, make("colgroup", {}, make("col"), make("col"), make("col")), make("thead", {}, make("tr", {}, ...["Проверка", "Ответ", "Итог"].map((name) => make("th", { textContent: name, scope: "col" })))), body));
     box.classList.add("group");
-    groups.push({ title, own, box, marks, text });
+    groups.push({ title, own, box, marks, text, go });
     return box;
   });
   const box = fold(partTitle, true, make("summary", {}, make("h2", { textContent: partTitle })), make("div", { className: "list" }, ...boxes));
@@ -870,8 +1186,9 @@ showFold();
 count();
 
 $("from-disk").hidden = location.protocol !== "file:";
-for (const job of jobs) if (job.auto) start(job);
-Promise.all(jobs.filter((job) => job.auto).map((job) => job.done)).then(() => {
+const quick = Promise.all(jobs.filter((job) => job.auto && !job.slow).map(start));
+quick.then(async () => {
+  for (const job of jobs) if (job.auto && job.slow) await start(job);
   localStorage.checkBefore = JSON.stringify(now);
   document.documentElement.dataset.done = "";
 });
@@ -886,12 +1203,19 @@ $("problems").addEventListener("click", ({ target }) => {
   target.setAttribute("aria-pressed", on);
   for (const { title, box } of groups) box.open = on || (folds[title] ?? false);
 });
+$("holes").addEventListener("click", () => {
+  const { box, go } = groups.find(({ own }) => own[0].group === holes);
+  box.closest(".part").open = true;
+  go.click();
+  box.scrollIntoView({ block: "center" });
+});
 $("copy").addEventListener("click", async ({ target }) => {
   const lines = groups.flatMap(({ title, own }) => ["", title, ...own.map((job) => {
-    const answer = job.secret ? "" : [job.value, job.detail].filter(Boolean).join(". ").replaceAll("\n", ". ");
+    const [detail, ...list] = (job.detail ?? "").split("\n"), rest = list.length - 10; // длинный список CVE сокращаем
+    const answer = job.secret ? "" : [job.value, detail, ...list.slice(0, 10), rest > 0 && `и ещё ${rest}`].filter(Boolean).join(". ").replaceAll("\n", ". ");
     return `${job.state ?? "Не проверено"}: ${job.name}${answer && ` (${answer})`}`;
   })]);
-  const text = [`Защита от слежки: ${$("score-print").textContent}`, `Защита от рекламы: ${$("score-ads").textContent}`, ...lines].join("\n");
+  const text = [`Защита от трекинга: ${$("score-print").textContent}`, `Защита от рекламы: ${$("score-ads").textContent}`, ...lines].join("\n");
   const done = await navigator.clipboard.writeText(text).then(() => true, () => false);
   target.textContent = done ? "Скопировано" : "Не удалось скопировать";
   setTimeout(() => { target.textContent = "Копировать отчёт"; }, 2500);

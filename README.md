@@ -94,7 +94,7 @@ published next to it in Releases.
 
 **Security**
 - **IP address:** WebRTC leaks, IP loggers, invisible pixels
-- **Browser fingerprint:** Canvas, WebGL, graphics card, audio, time zone
+- **Browser fingerprint:** Canvas, WebGL, graphics card and its cache, processor class, audio, time zone
 - **Tracking:** third-party cookies, tracking parameters in links
 - **Computer:** port and local network scanning, hidden mining
 - **Short links:** see the final address before you visit it, even through a chain of shorteners

@@ -40,7 +40,7 @@ async function applyGuards() {
   const reports = [...(guard.miner ? ["miner"] : []), ...(watch ? ["watch"] : [])];
   // Один набор, а не по скрипту на защиту: так сохраняется порядок, watch.js и ready.js должны быть в конце.
   const prints = GUARDS.filter((name) => guard[name]);
-  const js = [...prints, ...(prints.length ? ["workers"] : []), ...reports, ...(reports.length ? ["ready"] : [])].map((name) => `guards/${name}.js`);
+  const js = [...(prints.length ? ["seed"] : []), ...prints, ...(prints.length ? ["workers"] : []), ...reports, ...(reports.length ? ["ready"] : [])].map((name) => `guards/${name}.js`);
   const scripts = js.length ? [{ ...common, id: "prints", js, matches: ["<all_urls>"] }] : [];
   if (reports.length) scripts.push({ ...common, id: "relay", js: ["guards/relay.js"], matches: ["<all_urls>"], world: "ISOLATED" });
   if (guard.loggers) {
