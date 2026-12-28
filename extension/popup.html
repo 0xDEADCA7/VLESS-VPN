@@ -53,7 +53,7 @@
         </div>
         <ul id="servers" role="radiogroup" aria-labelledby="servers-title"></ul>
       </div>
-      <button id="open-sites" class="link quiet">
+      <button id="open-sites" class="link quiet foot">
         <span data-t="through_vpn"></span><strong id="mode-label"></strong>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
       </button>
@@ -119,10 +119,6 @@
         <span><b data-t="incognito_title"></b><small data-t="incognito_hint"></small></span>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
       </button>
-      <button id="check-browser" class="row">
-        <span><b data-t="check_browser"></b><small data-t="check_hint"></small></span>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"/></svg>
-      </button>
       <h2 data-t="group_network"></h2>
       <label class="switch"><span><b data-t="guard_ports"></b><small data-t="ports_hint"></small></span><input type="checkbox" role="switch" id="guard-ports"></label>
       <label class="switch"><span><b data-t="guard_miner"></b><small data-t="miner_hint"></small></span><input type="checkbox" role="switch" id="guard-miner"></label>
@@ -141,6 +137,10 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
       </button>
     </div>
+    <button id="check-browser" class="link quiet foot">
+      <span data-t="check_browser"></span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"/></svg>
+    </button>
   </main>
 
   <main id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" hidden>

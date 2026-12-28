@@ -172,6 +172,7 @@ try:
         popup.js("document.querySelectorAll('.what')[2].click()"); snap(f"security-about-{lang}")
         popup.js("document.querySelectorAll('.what')[2].click()")
         popup.js("document.querySelector('#panel-security .scroll').scrollTop = 9999"); snap(f"security-bottom-{lang}")
+        check(f"{lang}: «Проверить браузер» закреплена внизу и не прокручивается", popup.js("(() => { const r = document.getElementById('check-browser').getBoundingClientRect(); return document.querySelector('#panel-security .scroll').scrollTop > 0 && r.left == 0 && r.width == innerWidth && Math.abs(r.bottom - innerHeight) < 1 })()"))
         popup.js("document.querySelector('#panel-security .open-allowed').click()"); snap(f"allowed-empty-{lang}")
         popup.js("chrome.storage.local.get('blocker').then(({blocker}) => chrome.storage.local.set({blocker: {...blocker, allowed: ['bank.example', 'shop.example', 'a-very-long-subdomain-name.of-some-company.example.org', 'd.example', 'e.example', 'f.example', 'g.example', 'h.example']}}))")
         popup.js("document.getElementById('allowed-input').value = 'http://'; document.querySelector('#allowed-form button').click()"); snap(f"allowed-{lang}")
