@@ -73,6 +73,30 @@ class Host(App, unittest.TestCase):
         self.assertEqual((r["type"], r["ok"], r["seq"]), ("probe", False, 7))
         self.assertTrue(self.listening(port))
 
+    def test_log(self):
+        log = Path(self.work.name) / "xray.log"
+
+        def written():
+            for _ in range(20):
+                if log.exists() and "secret.example" in log.read_text():
+                    return True
+                time.sleep(0.1)
+            return False
+
+        self.ask(cmd="start", link=REALITY)
+        self.assertTrue(written())  # без настройки журнал ведётся
+        self.assertEqual(self.ask(cmd="log", keep=False, seq=3), {"type": "log", "seq": 3})
+        self.assertFalse(log.exists())  # стёрт при работающем Xray
+        self.assertEqual(self.ask(cmd="log", keep=False)["type"], "log")  # стирать уже нечего
+        self.assertEqual(self.ask(cmd="start", link=REALITY, log=False)["type"], "started")
+        self.assertFalse(written() or log.exists())
+        self.ask(cmd="log", keep=True)
+        self.assertTrue(log.exists())
+        self.ask(cmd="start", link=REALITY, log=True)
+        self.assertTrue(written())
+        self.ask(cmd="start", link=REALITY, log=False)
+        self.assertFalse(log.exists())  # остался от прошлого раза
+
     def test_bad_link(self):
         r = self.ask(cmd="start", link="nonsense", seq=5)
         self.assertEqual((r["type"], r["code"], r["seq"]), ("error", "link_scheme", 5))

@@ -102,6 +102,7 @@ const demo = {
     await local.set({ servers: servers.map((s) => ({ ...s, ms: 30 + Math.floor(Math.random() * 40), checked: 1 })) });
     await sessionArea.set({ checking: [] });
   },
+  setLog: ({ keep }) => local.set({ keepLog: keep }),
   async checkUpdates() {},
   async testNotice() {},
   async applyUpdate() {},

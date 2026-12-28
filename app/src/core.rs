@@ -4,7 +4,7 @@ use crate::http::{get, Proxy};
 use crate::links::{build_config, fail, parse_link, AppError, Server};
 use ring::rand::{SecureRandom, SystemRandom};
 use serde_json::{json, Value};
-use std::fs::File;
+use std::fs::{remove_file, File};
 use std::io::{self, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
@@ -83,6 +83,24 @@ fn secret(bytes: usize) -> Result<String, AppError> {
     Ok(data.iter().map(|b| format!("{b:02x}")).collect())
 }
 
+/// Журнал основного соединения. Пусто, если вести его запретили в настройках.
+static LOG: Mutex<Option<File>> = Mutex::new(None);
+
+/// Начинает журнал заново или прекращает и стирает: в нём адреса открытых сайтов.
+pub fn keep_log(keep: bool) -> io::Result<()> {
+    let path = folder().join("xray.log");
+    let mut log = lock(&LOG);
+    *log = None; // сначала закрываем прежний файл
+    if keep {
+        *log = File::create(path).ok(); // без журнала VPN работает и так
+        return Ok(());
+    }
+    match remove_file(path) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    }
+}
+
 pub struct Core {
     pub server: Server,
     pub proxy: Proxy,
@@ -93,7 +111,7 @@ pub struct Core {
 
 impl Core {
     /// Запускает Xray для ссылки и ждёт, пока откроется локальный порт.
-    pub fn launch(link: &str, log: Option<PathBuf>) -> Result<Self, AppError> {
+    pub fn launch(link: &str, logged: bool) -> Result<Self, AppError> {
         let server = parse_link(link)?;
         let raw = |e: io::Error| AppError { code: "core_failed", detail: e.to_string() };
         let port = TcpListener::bind("127.0.0.1:0").and_then(|l| l.local_addr()).map_err(raw)?.port();
@@ -102,13 +120,12 @@ impl Core {
 
         let mut child = spawn(command()?.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped())).map_err(raw)?;
         let tail = Arc::new(Mutex::new(Vec::new()));
-        let log = log.and_then(|path| File::create(path).ok()).map(|file| Arc::new(Mutex::new(file)));
         let mut readers = Vec::new();
         if let Some(out) = child.stdout.take() {
-            readers.push(collect(out, tail.clone(), log.clone()));
+            readers.push(collect(out, tail.clone(), logged));
         }
         if let Some(out) = child.stderr.take() {
-            readers.push(collect(out, tail.clone(), log));
+            readers.push(collect(out, tail.clone(), logged));
         }
         // Конфигурация с ключом передаётся через stdin и не пишется на диск.
         // Если процесс уже умер, запись не удастся, и это покажет проверка ниже.
@@ -179,12 +196,14 @@ impl Drop for Core {
     }
 }
 
-fn collect(mut out: impl Read + Send + 'static, tail: Arc<Mutex<Vec<u8>>>, log: Option<Arc<Mutex<File>>>) -> JoinHandle<()> {
+fn collect(mut out: impl Read + Send + 'static, tail: Arc<Mutex<Vec<u8>>>, logged: bool) -> JoinHandle<()> {
     thread::spawn(move || {
         let mut part = [0; 4096];
         while let Ok(size @ 1..) = out.read(&mut part) {
-            if let Some(log) = &log {
-                let _ = lock(log).write_all(&part[..size]);
+            if logged {
+                if let Some(log) = lock(&LOG).as_mut() {
+                    let _ = log.write_all(&part[..size]);
+                }
             }
             let mut tail = lock(&tail);
             tail.extend_from_slice(&part[..size]);

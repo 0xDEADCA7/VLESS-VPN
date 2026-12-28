@@ -122,7 +122,8 @@ function connect() {
       if (!server) throw fail("no_server");
       await setStatus("busy");
       stopIfCancelled();
-      const reply = await ask({ cmd: "start", link: server.link });
+      const { keepLog = true } = await chrome.storage.local.get("keepLog");
+      const reply = await ask({ cmd: "start", link: server.link, log: keepLog });
       if (reply.type !== "started") throw fail(reply.code, { detail: reply.detail });
       stopIfCancelled();
       session = reply;
@@ -163,7 +164,22 @@ async function setSites({ mode, sites = "", direct = "" }) {
   if (session) await applyProxy(); // VPN включён: новые правила действуют сразу
 }
 
+// Журнал пишет приложение. Выключенный оно прекращает вести сразу и стирает.
+async function setLog(keep) {
+  await chrome.storage.local.set({ keepLog: keep });
+  if (keep && !session) return; // начнётся при следующем подключении
+  const reply = await ask({ cmd: "log", keep }).catch((e) => {
+    if (e.info?.key !== "host_missing") throw e; // без приложения нет и журнала
+  });
+  await closeHostIfIdle();
+  if (reply?.type === "error") throw fail(reply.code, { detail: reply.detail });
+}
+
 chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
+  if (msg.cmd === "setLog") {
+    setLog(msg.keep).then(() => reply({ ok: true }), (e) => reply({ error: describe(e) }));
+    return true;
+  }
   if (!["on", "off", "setSites"].includes(msg.cmd)) return; // остальное в servers.js и blocker.js
   const run = async () => {
     if (msg.cmd === "on") {

@@ -8,7 +8,7 @@ mod links;
 mod setup;
 mod update;
 
-use crate::core::{folder, lock, Core};
+use crate::core::{keep_log, lock, Core};
 use links::{fail, AppError};
 use serde_json::{json, Value};
 use std::io::{self, Read, Write};
@@ -49,9 +49,10 @@ fn stop() {
     }
 }
 
-fn start(link: &str) -> Result<Value, AppError> {
+fn start(link: &str, log: bool) -> Result<Value, AppError> {
     stop();
-    let core = Arc::new(Core::launch(link, Some(folder().join("xray.log")))?);
+    let _ = keep_log(log); // не стёрся старый журнал: включить VPN это не мешает
+    let core = Arc::new(Core::launch(link, true)?);
     *lock(&CORE) = Some(core.clone());
     let reply = json!({
         "type": "started", "port": core.proxy.port, "user": core.proxy.user, "password": core.proxy.password,
@@ -75,7 +76,7 @@ fn probe(link: &str) -> Result<Value, AppError> {
     let mut left = freed.wait_while(lock(free), |left| *left == 0).unwrap_or_else(|poisoned| poisoned.into_inner());
     *left -= 1;
     drop(left);
-    let result = Core::launch(link, None).map(|core| {
+    let result = Core::launch(link, false).map(|core| {
         let mut first = core.check();
         first["type"] = json!("probe");
         if first["ok"] == true {
@@ -136,7 +137,11 @@ fn main() {
             // При включённом VPN скачиваем через него: напрямую GitHub может быть недоступен.
             ("download", core) => drop(thread::spawn(move || answer(&message, |version| update::download(version, core.as_deref().map(|c| &c.proxy))))),
             ("apply", _) => answer(&message, update::apply),
-            ("start", _) => answer(&message, start),
+            ("start", _) => answer(&message, |link| start(link, message["log"] != false)),
+            ("log", _) => answer(&message, |_| match keep_log(message["keep"] != false) {
+                Ok(()) => Ok(json!({"type": "log"})),
+                Err(e) => fail("log_failed", &e.to_string()),
+            }),
             ("stop", _) => answer(&message, |_| {
                 stop();
                 Ok(json!({"type": "stopped"}))
