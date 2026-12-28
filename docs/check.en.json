@@ -511,9 +511,9 @@
  "Скопировано": "Copied",
  "Не удалось скопировать": "Couldn’t copy",
  "Проблем не найдено": "No problems found",
- "Без JavaScript, для Tor": "No JavaScript, for Tor",
+ "Упрощённая версия": "Simplified version",
  "Этой странице нужен JavaScript, а в вашем браузере он выключен. ": "This page needs JavaScript, and it is turned off in your browser. ",
- "Откройте простую версию": "Open the simple version",
+ "Откройте упрощённую версию": "Open the simplified version",
  ", она работает без него.": ", it works without it.",
  "Проверка браузера без JavaScript": "Browser Test Without JavaScript",
  "Полная проверка с JavaScript": "Full test with JavaScript",
@@ -569,5 +569,5 @@
  "Что браузер сообщает о себе каждому сайту": "What your browser tells every site about itself",
  "Какая версия Tor Browser последняя": "Which Tor Browser version is the latest",
  "На странице нет ни одного скрипта. Результаты видите только вы. Картинки трекеров загружаются по-настоящему, но без номера сайта и адреса этой страницы.": "There isn’t a single script on this page. Only you see the results. The tracker images really are loaded, but without a site ID or the address of this page.",
- "Картинку мог остановить не блокировщик, а браузер, DNS или провайдер. Если обычная картинка не загрузилась, строки под ней ничего не значат.": "An image may have been stopped by the browser, DNS or provider rather than by a blocker. If the ordinary image didn’t load, the lines below it mean nothing."
+ "Картинку мог остановить не блокировщик, а браузер, DNS или провайдер. Если обычная картинка не загрузилась, строки под ней ничего не значат. На медленной сети, например в Tor, дождитесь конца загрузки: до этого трекеры тоже показаны остановленными.": "An image may have been stopped by the browser, DNS or provider rather than by a blocker. If the ordinary image didn’t load, the lines below it mean nothing. On a slow network such as Tor, wait for the page to finish loading: until then trackers are shown as stopped too."
 }

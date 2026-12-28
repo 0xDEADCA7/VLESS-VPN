@@ -1,4 +1,4 @@
-"""Собирает английские страницы проверки из русских: check.html -> check.en.html, check-simple.html -> check-simple.en.html.
+"""Собирает английские страницы проверки из русских: check.ru.html -> check.html, check-simple.ru.html -> check-simple.html.
 
 Перевод лежит в check.en.json: русская строка (без кавычек, как в коде) и английская.
 Запуск: python docs/translate.py. С ключом --check ничего не пишет, только сверяет.
@@ -93,16 +93,16 @@ def translate(page, words, used, missing):
         at = end
     page = "".join(result) + page[at:]
     page = page.replace('<html lang="ru">', '<html lang="en">').replace('"ru"', '"en"')
-    page = re.sub(r'href="(check[\w-]*)\.html"', r'href="\1.en.html"', page)
-    return re.sub(r'href="(check[\w-]*)\.en\.html" hreflang="en" lang="en">English<', r'href="\1.html" hreflang="ru" lang="ru">Русский<', page)
+    page = re.sub(r'href="(check[\w-]*)\.ru\.html"', r'href="\1.html"', page)
+    return re.sub(r'href="(check[\w-]*)\.html" hreflang="en" lang="en">English<', r'href="\1.ru.html" hreflang="ru" lang="ru">Русский<', page)
 
 
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     words = json.loads((DOCS / "check.en.json").read_text("utf-8"))
     used, missing, stale = set(), [], []
-    note = "<!doctype html>\n<!-- Собрано из {}.html скриптом translate.py, правьте не здесь. -->\n"
-    pages = {name: translate((DOCS / f"{name}.html").read_text("utf-8"), words, used, missing).replace("<!doctype html>\n", note.format(name), 1) for name in PAGES}
+    note = "<!doctype html>\n<!-- Собрано из {}.ru.html скриптом translate.py, правьте не здесь. -->\n"
+    pages = {name: translate((DOCS / f"{name}.ru.html").read_text("utf-8"), words, used, missing).replace("<!doctype html>\n", note.format(name), 1) for name in PAGES}
     for text in missing:
         print("Нет перевода:", text)
     for text in words.keys() - used:
@@ -110,7 +110,7 @@ def main():
     if missing:
         return 1
     for name, page in pages.items():
-        path = DOCS / f"{name}.en.html"
+        path = DOCS / f"{name}.html"
         if "--check" not in sys.argv:
             path.write_text(page, "utf-8", newline="\n")
         elif not path.exists() or path.read_text("utf-8") != page:

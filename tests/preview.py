@@ -19,7 +19,7 @@ def variants():
     return VARIANTS.read_text("utf-8") if VARIANTS else "{}"
 
 
-CHECK = {"/check": "check.html"} | {"/" + name: name for name in ("check.html", "check.en.html", "check-simple.html", "check-simple.en.html", "check-worker.js")}
+CHECK = {"/check": "check.html"} | {"/" + name: name for name in ("check.html", "check.ru.html", "check-simple.html", "check-simple.ru.html", "check-worker.js")}
 
 
 class Handler(SimpleHTTPRequestHandler):
