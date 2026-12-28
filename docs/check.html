@@ -416,15 +416,22 @@ const browser = [
     for (let i = 0, last = performance.now(); i < 200000 && performance.now() < last + 60; i++) { const t = performance.now(); if (t > last) { step = Math.min(step, t - last); last = t; } }
     return step >= 0.095 ? ok(`Округлены до ${+step.toFixed(2)} мс`, "Округлены") : bad(`Шаг ${+step.toFixed(4)} мс`);
   }],
-  // С версии 148 Chrome считает tanh средствами системы, и последний знак у каждой свой. Firefox считает сам.
-  ["Математика браузера", "Последняя цифра в ответе бывает у каждой системы своя", async () => {
-    const answer = Math.tanh(0.8), version = +navigator.userAgent.match(/Chrome\/(\d+)/)?.[1];
-    if (!version) return info(`tanh(0,8) = ${answer}`);
-    if (version < 148) return ok("Chrome до версии 148 считает одинаково на всех системах");
-    const system = { 0.6640367702678489: "Windows", 0.664036770267849: "macOS", 0.6640367702678491: "Linux" }[answer];
-    const named = navigator.userAgent.match(/Windows|Mac OS|Android|Linux/)?.[0].replace("Mac OS", "macOS");
-    if (!system || named === "Android") return info(`tanh(0,8) = ${answer}`);
-    return system === named ? bad(`Ответ как у ${system}, браузер называет её же`) : bad(`Ответ как у ${system}, а браузер называет ${named}`, "Не совпадает");
+  // Браузеры округляют последнюю цифру по-своему. Образцы сняты с Chrome 157 и Firefox 162.
+  // Ещё Chrome с версии 148 считает tanh средствами системы, и по ответу видно, какая она.
+  ["Математика браузера", "По последним цифрам видно, какой браузер считал на самом деле", async () => {
+    const answers = [Math.exp(2.1), Math.cosh(2.1), Math.sinh(5.1), Math.expm1(5.1)].join();
+    const real = { "8.166169912567652,4.144313170410316,82.0079052766681,163.0219072999017": "Chrome", "8.16616991256765,4.1443131704103155,82.00790527666808,163.02190729990167": "Firefox" }[answers];
+    const agent = navigator.userAgent, version = +agent.match(/Chrome\/(\d+)/)?.[1];
+    const named = /Firefox\//.test(agent) ? "Firefox" : version ? "Chrome" : /Safari\//.test(agent) ? "Safari" : "другой браузер";
+    const brand = agent.match(/(?:Edg|OPR|YaBrowser|Vivaldi)(?=\/)/)?.[0];
+    const own = { Edg: "Edge", OPR: "Opera", YaBrowser: "Яндекс Браузер" }[brand] ?? brand;
+    if (real && version < 150 && real !== named) return info("Старые версии Chrome считали как Firefox, различить нельзя");
+    if (!real) return info(`Счёт не похож на образцы Chrome и Firefox\nВ user agent: ${named}`);
+    if (real !== named) return bad(`Считает как ${real}\nВ user agent: ${named}`, "Не совпадает");
+    const system = version >= 148 && { 0.6640367702678489: "Windows", 0.664036770267849: "macOS", 0.6640367702678491: "Linux" }[Math.tanh(0.8)];
+    const namedSystem = agent.match(/Windows|Mac OS|Android|Linux/)?.[0].replace("Mac OS", "macOS");
+    if (system && namedSystem !== "Android" && system !== namedSystem) return bad(`Считает как ${real} на ${system}\nВ user agent: ${named} на ${namedSystem}`, "Не совпадает");
+    return ok(`Считает как ${real}${system ? ` на ${system}` : ""}\nВ user agent: ${own ?? named}${system ? ` на ${namedSystem}` : ""}${own ? " (на основе Chrome)" : ""}`, "Совпадает");
   }],
 ];
 
