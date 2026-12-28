@@ -16,14 +16,12 @@
     $("guard-all").textContent = t(all ? "turn_all_off" : "turn_all_on");
     $("guard-all").onclick = () => change(Object.fromEntries(NAMES.map((name) => [name, !all])));
     if (!working) for (const name of NAMES) $("guard-" + name).checked = !!guard[name];
-    const stopped = weekTotal(stats, "ports");
-    $("ports-info").textContent = stopped ? t("ports_stopped", { n: number(stopped) }) : t("ports_hint");
-
-    const mined = weekTotal(stats, "miner");
-    $("miner-info").textContent = mined ? t("miner_stopped", { n: number(mined) }) : t("miner_hint");
-
-    const loggers = weekTotal(stats, "loggers");
-    $("loggers-info").textContent = loggers ? t("loggers_stopped", { n: number(loggers) }) : t("loggers_hint");
+    // Счётчик расширение ведёт само. Он в подробном описании, чтобы не вытеснять краткое.
+    for (const name of ["ports", "miner", "loggers"]) {
+      const n = weekTotal(stats, name);
+      $(name + "-week").hidden = !n;
+      $(name + "-week").textContent = t("week_stopped", { n: number(n) });
+    }
 
     const zone = vlessZones[servers.find((s) => s.id === selected)?.country];
     $("timezone-info").textContent = !enabled ? t("timezone_hint") : zone ? t("timezone_now", { zone }) : t("timezone_unknown");
@@ -59,8 +57,9 @@
     row.htmlFor = input.id; // иначе подпись относилась бы к кнопке и не включала защиту
     input.setAttribute("aria-labelledby", title.id); // иначе в название попал бы текст кнопки
     input.setAttribute("aria-describedby", hint.id);
-    const about = element("p", { className: "about", id: name + "-about", hidden: true });
-    about.dataset.t = name + "_about";
+    const text = element("p");
+    text.dataset.t = name + "_about";
+    const about = element("div", { className: "about", id: name + "-about", hidden: true }, text, element("small", { id: name + "-week", hidden: true }));
     const what = element("button", { type: "button", className: "what" });
     what.dataset.t = "what";
     what.setAttribute("aria-controls", about.id);
@@ -74,7 +73,7 @@
       what.setAttribute("aria-expanded", String(open));
       if (open) for (const el of [about, row]) el.scrollIntoView({ block: "nearest" });
     });
-    langReady.then(() => { for (const el of [what, about]) el.textContent = t(el.dataset.t); });
+    langReady.then(() => { for (const el of [what, text]) el.textContent = t(el.dataset.t); });
     title.after(what);
     row.after(about);
   }
