@@ -8,16 +8,31 @@ from chromium import FIREFOX, POPUP, check, failed, launch
 
 hits = []
 
+# Что видно из фонового потока: сколько точек одноцветного холста изменилось и какая видеокарта.
+INSIDE = """const look = () => { const x = new OffscreenCanvas(32, 32).getContext('2d'); x.fillStyle = 'rgb(120,60,200)'; x.fillRect(0, 0, 32, 32); const d = x.getImageData(0, 0, 32, 32).data;
+let n = 0; for (let i = 0; i < d.length; i += 4) n += d[i] !== 120 || d[i + 1] !== 60 || d[i + 2] !== 200; const gl = new OffscreenCanvas(8, 8).getContext('webgl'), e = gl?.getExtension('WEBGL_debug_renderer_info');
+return [n > 0, gl ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : '', globalThis.part ?? '', /native code/.test(Function.prototype.toString.call(x.getImageData))] };"""
+FILES = {
+    "/thread.js": "importScripts('part.js'); " + INSIDE + " part += location.pathname; postMessage(look())",
+    "/module.js": "import {part} from './export.js'; globalThis.part = part; " + INSIDE + " postMessage(look())",
+    "/export.js": "export const part = 'export'",
+    "/part.js": "var part = 'часть'",
+    "/shared.js": INSIDE + " onconnect = e => e.ports[0].postMessage(look())",
+    "/service.js": INSIDE + " onmessage = e => e.source.postMessage(look())",
+}
+
 
 class Site(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         hits.append(self.headers["Host"].split(":")[0] + self.path)
+        name = self.path.split("?")[0]
         self.send_response(200)
-        self.send_header("Content-Type", "text/html")
+        self.send_header("Content-Type", "text/javascript" if name.endswith(".js") else "text/html")
+        if name == "/strict": self.send_header("Content-Security-Policy", "require-trusted-types-for 'script'")
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
-        self.wfile.write(b"<!doctype html><title>t</title><body>page")
+        self.wfile.write(FILES.get(name, "<!doctype html><title>t</title><body>page").encode())
 
     def log_message(self, *a): pass
 
@@ -99,6 +114,45 @@ try:
     check("ошибки прежние", page.js("""(async () => { const c = document.createElement('canvas'); c.width = 0; const i = new Image(); i.src = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg"/>'; let n = ''; try { HTMLCanvasElement.prototype.toDataURL.call({}) } catch (e) { n = e.name } return c.toDataURL() + n })()""") == "data:,TypeError")
     clean = page.js(PRINTS + f"({{ HTMLCanvasElement: {{ prototype: {{ toDataURL: {IFRAME}, toBlob: HTMLCanvasElement.prototype.toBlob }} }}, CanvasRenderingContext2D, OffscreenCanvas }})")
     check("через пустой фрейм не обойти", clean["toDataURL"] != real["toDataURL"])
+
+    # --- Фоновые потоки ---
+    code = json.dumps(INSIDE + " postMessage(look())")
+    blob = lambda text: f"URL.createObjectURL(new Blob([{text}], {{type: 'text/javascript'}}))"
+    run = lambda url, options="{}": f"new Promise(r => {{ const w = new Worker({url}, {options}); w.onmessage = e => r(e.data); w.onerror = e => r('ошибка ' + e.message); setTimeout(() => r('тихо'), 5000) }})"
+    THREADS = {
+        "blob": run(blob(code)),
+        "модульный blob": run(blob(code), "{type: 'module'}"),
+        "data": run(f"'data:text/javascript,' + encodeURIComponent({code})"),
+        "data base64": run(f"'data:text/javascript;base64,' + btoa({code})"),
+        "поток внутри потока": run(blob(json.dumps(f"const w = new Worker({blob(code)}); w.onmessage = e => postMessage(e.data)"))),
+        "blob из другого фрейма": f"(() => {{ const f = document.body.appendChild(document.createElement('iframe')), u = f.contentWindow.URL.createObjectURL(new Blob([{code}])); return {run('u')} }})()",
+        "адрес сразу отозван": f"(() => {{ const u = {blob(code)}, p = {run('u')}; URL.revokeObjectURL(u); return p }})()",
+        "общий поток": "new Promise(r => { const w = new SharedWorker(%s); w.port.onmessage = e => r(e.data); setTimeout(() => r('тихо'), 5000) })" % blob(json.dumps(FILES["/shared.js"])),
+    }
+    STRICT = f"(() => {{ const p = trustedTypes.createPolicy('p', {{createScriptURL: x => x}}); return {run(f'p.createScriptURL({blob(code)})')} }})()"
+    FROM_FILE = {
+        "файл": run("'thread.js?1'"), "модульный файл": run("'module.js'", "{type: 'module'}"),
+        "общий файл": "new Promise(r => { const w = new SharedWorker('shared.js'); w.port.onmessage = e => r(e.data); setTimeout(() => r('тихо'), 5000) })",
+        "service worker": "(async () => { const g = await navigator.serviceWorker.register('service.js?' + Math.random()); const s = g.installing ?? g.waiting ?? g.active; const a = new Promise(r => { navigator.serviceWorker.onmessage = e => r(e.data); setTimeout(() => r('тихо'), 5000) }); s.postMessage(1); const v = await a; await g.unregister(); return v })()",
+    }
+    def threads(codes, host="news.test", path="/"):
+        page.go(f"http://{host}{path}", 0.6)
+        return {name: page.js(js) for name, js in codes.items()}
+    common = "HD Graphics 400" if FIREFOX else "UHD Graphics 630"
+    hidden = lambda v: isinstance(v, list) and v[0] and v[3] and (not v[1] or common in v[1])
+    plainly = lambda v: isinstance(v, list) and not v[0] and common not in v[1]
+    got = threads(THREADS)
+    check("подмена действует в фоновых потоках", all(map(hidden, got.values())), {k: v for k, v in got.items() if not hidden(v)} or list(got))
+    if page.js("!!window.trustedTypes"):
+        got = threads({"строгий": STRICT}, path="/strict")
+        check("и на сайтах с Trusted Types", hidden(got["строгий"]), got)
+    # В Chrome ответ сервера менять нельзя, в Firefox нельзя только у service worker.
+    got = threads(FROM_FILE, f"localhost:{PORT}")
+    working = [got["файл"][2:3], got["модульный файл"][2:3]] == [["часть/thread.js"], ["export"]] and all(isinstance(v, list) for v in got.values())
+    check("потоки из файлов работают" + (" и защищены" if FIREFOX else ""), working and (not FIREFOX or all(hidden(v) for k, v in got.items() if k != "service worker")), got)
+    allow("localhost", True)
+    check("исключение действует и на потоки", all(map(plainly, (got := threads({**FROM_FILE, **THREADS}, f"localhost:{PORT}")).values())), {k: v for k, v in got.items() if not plainly(v)})
+    allow("localhost", False)
 
     allow("news.test", True)
     check("исключение: сайт видит настоящее", prints()[0] == real and prints("sub.news.test")[0]["toDataURL"] == real["toDataURL"])

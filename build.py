@@ -112,7 +112,7 @@ def firefox_extension():
     manifest = json.loads(files["manifest.json"])
     del manifest["key"], manifest["minimum_chrome_version"]
     chrome_only = ("webRequestAuthProvider", "declarativeNetRequest", "declarativeNetRequestFeedback", "contentSettings")
-    manifest["permissions"] = [p for p in manifest["permissions"] if p not in chrome_only] + ["webRequestBlocking"]
+    manifest["permissions"] = [p for p in manifest["permissions"] if p not in chrome_only] + ["webRequestBlocking", "webRequestFilterResponse"]
     manifest["background"] = {"scripts": ["background.js"]}
     manifest["web_accessible_resources"] = [{"resources": ["blocked.html", "away.html"], "matches": ["<all_urls>"]}]  # иначе на неё не перенаправить
     manifest["browser_specific_settings"] = {"gecko": {

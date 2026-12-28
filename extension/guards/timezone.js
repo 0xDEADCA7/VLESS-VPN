@@ -1,9 +1,6 @@
 // Часовой пояс страны сервера вместо настоящего. Номер страны в списке zones.js
 // приходит в двоичном виде, файлами bits/*.js: иначе передать данные до скриптов страницы нельзя.
-(() => {
-  const zone = Object.values(globalThis.vlessZones)[(globalThis.vlessBits ?? []).reduce((n, bit) => n + 2 ** bit, 0)];
-  delete globalThis.vlessZones;
-  delete globalThis.vlessBits;
+(globalThis.vlessGuards ??= []).push([(zone) => {
   if (!zone) return;
 
   const { apply, construct } = Reflect;
@@ -146,10 +143,12 @@
   }
 
   // Дата изменения страницы браузер пишет по местному времени.
-  replace(Document.prototype, "lastModified", (target, self) => {
+  if (globalThis.Document) replace(Document.prototype, "lastModified", (target, self) => {
     const local = shifted(nativeParse(apply(target, self, [])));
     const [date, clock] = local.toISOString().split(/[T.]/);
     const [year, month, day] = date.split("-");
     return `${month}/${day}/${year} ${clock}`;
   });
-})();
+}, Object.values(globalThis.vlessZones)[(globalThis.vlessBits ?? []).reduce((n, bit) => n + 2 ** bit, 0)]]);
+delete globalThis.vlessZones;
+delete globalThis.vlessBits;

@@ -148,6 +148,9 @@ try:
     server("NL", mode="list", sites="listed.test")
     zone = lambda host: (page.go(f"http://{host}/", 0.4), page.js("Intl.DateTimeFormat().resolvedOptions().timeZone + new Date(0).getHours()"))[1]
     check("«Только эти сайты»: пояс меняется только на них", [zone("listed.test"), zone("news.test")] == ["Europe/Amsterdam1", "America/New_York19"])
+    inside = "new Promise(r => { const w = new Worker(URL.createObjectURL(new Blob(['postMessage(Intl.DateTimeFormat().resolvedOptions().timeZone + new Date(0).getHours() + new Date(0).getTimezoneOffset())']))); w.onmessage = e => r(e.data); w.onerror = e => r(e.message) })"
+    page.go("http://listed.test/", 0.4)
+    check("пояс меняется и в фоновых потоках", (got := page.js(inside)) == "Europe/Amsterdam1-60", got)
     server("NL", mode="except", direct="news.test 192.0.2.7 [2001:db8::1]")
     check("«Все, кроме этих»: на исключениях пояс настоящий", [zone("sub.news.test"), zone("other.test")] == ["America/New_York19", "Europe/Amsterdam1"])
     server("NL"); allow("news.test", True)

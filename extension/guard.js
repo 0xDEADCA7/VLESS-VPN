@@ -25,6 +25,8 @@ const TRACKING = ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_c
 
 /* --- Скрипты, которые подменяют отпечатки --- */
 
+let guardScripts = []; // то, что сейчас действует на страницах: нужно и правилам Firefox
+
 const bitFiles = (n) => [0, 1, 2, 3, 4, 5, 6, 7].filter((bit) => n >> bit & 1).map((bit) => `guards/bits/${bit}.js`);
 
 async function applyGuards() {
@@ -37,7 +39,8 @@ async function applyGuards() {
   const watch = notices.prints ?? NOTICES.prints; // сообщать о снятии отпечатков
   const reports = [...(guard.miner ? ["miner"] : []), ...(watch ? ["watch"] : [])];
   // Один набор, а не по скрипту на защиту: так сохраняется порядок, watch.js и ready.js должны быть в конце.
-  const js = [...GUARDS.filter((name) => guard[name]), ...reports, ...(reports.length ? ["ready"] : [])].map((name) => `guards/${name}.js`);
+  const prints = GUARDS.filter((name) => guard[name]);
+  const js = [...prints, ...(prints.length ? ["workers"] : []), ...reports, ...(reports.length ? ["ready"] : [])].map((name) => `guards/${name}.js`);
   const scripts = js.length ? [{ ...common, id: "prints", js, matches: ["<all_urls>"] }] : [];
   if (reports.length) scripts.push({ ...common, id: "relay", js: ["guards/relay.js"], matches: ["<all_urls>"], world: "ISOLATED" });
   if (guard.loggers) {
@@ -49,8 +52,9 @@ async function applyGuards() {
   const matches = mode === "list" ? parseSites(sites).map(sitePattern) : ["<all_urls>"];
   if (guard.timezone && enabled && country >= 0 && matches.length) {
     const excludeMatches = [...common.excludeMatches, ...(mode === "except" ? parseSites(direct).map(sitePattern) : [])];
-    scripts.push({ ...common, id: "timezone", matches, excludeMatches: [...new Set(excludeMatches)], js: ["guards/zones.js", ...bitFiles(country), "guards/timezone.js"] });
+    scripts.push({ ...common, id: "timezone", matches, excludeMatches: [...new Set(excludeMatches)], js: ["guards/zones.js", ...bitFiles(country), "guards/timezone.js", "guards/workers.js"] });
   }
+  guardScripts = scripts;
   // Обновление расширения стирает скрипты, поэтому сверяем их при каждом запуске, но зря не трогаем.
   const describeScript = ({ id, js, matches, excludeMatches = [] }) => [id, ...js, ...[...matches].sort(), "-", ...[...excludeMatches].sort()].join(" ");
   const current = await chrome.scripting.getRegisteredContentScripts();

@@ -103,6 +103,37 @@ function withoutMarks(url) {
 chrome.webRequest.onBeforeRequest.addListener((request) => (rulesLoaded ? judge(request) : rulesReady.then(() => judge(request))),
   { urls: ["<all_urls>"] }, ["blocking"]);
 
+/* --- Подмена отпечатков в фоновых потоках из файлов сайта --- */
+
+// Страница добавляет подмену только в потоки из blob: и data:. Файл потока дописываем по дороге:
+// его адрес и правила сайта остаются прежними. В Chrome менять ответ сервера нельзя.
+const WORKER_GUARDS = /^guards\/(canvas|gpu|zones|bits\/\d|timezone|workers)\.js$/;
+const covers = (pattern, host) => {
+  const name = pattern.slice(4, -2); // «*://*.site.ru/*»
+  return pattern === "<all_urls>" || (name.startsWith("*.") ? host === name.slice(2) || host.endsWith(name.slice(1)) : host === name);
+};
+async function workerCode(url) {
+  await guardQueue;
+  const host = hostOf(url); // файл потока всегда с того же сайта, что и страница
+  const active = guardScripts.filter(({ matches, excludeMatches = [] }) =>
+    matches.some((pattern) => covers(pattern, host)) && !excludeMatches.some((pattern) => covers(pattern, host)));
+  const files = active.flatMap(({ js }) => js).filter((file) => WORKER_GUARDS.test(file));
+  return (await Promise.all(files.map((file) => fetch(chrome.runtime.getURL(file)).then((r) => r.text())))).join("\n");
+}
+
+chrome.webRequest.onBeforeSendHeaders.addListener(({ requestId, url, requestHeaders }) => {
+  // worker, sharedworker, serviceworker. На сайтах без https этого заголовка нет.
+  if (!requestHeaders.some(({ name, value }) => name.toLowerCase() === "sec-fetch-dest" && value.endsWith("worker"))) return {};
+  return workerCode(url).then((code) => {
+    if (!code) return {};
+    const filter = chrome.webRequest.filterResponseData(requestId);
+    filter.onstart = () => filter.write(new TextEncoder().encode(code));
+    filter.ondata = ({ data }) => filter.write(data);
+    filter.onstop = () => filter.close();
+    return {};
+  });
+}, { urls: ["<all_urls>"], types: ["script"] }, ["blocking", "requestHeaders"]);
+
 async function setRules(name, domains) {
   if (domains.length) await chrome.storage.local.set({ ["domains_" + name]: domains.join("\n") });
   else await chrome.storage.local.remove("domains_" + name);

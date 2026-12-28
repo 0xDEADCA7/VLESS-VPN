@@ -1,15 +1,16 @@
-// Подмена отпечатка Canvas. Работает в самой странице до её скриптов.
+// Подмена отпечатка Canvas. Работает в самой странице до её скриптов и в фоновых потоках (workers.js).
 // У части точек меняется младший бит цвета: глазом не видно, а отпечаток другой.
 // Рисунок шума один на всю страницу, поэтому повторные чтения совпадают.
-(() => {
+(globalThis.vlessGuards ??= []).push([() => {
   const seed = crypto.getRandomValues(new Uint32Array(1))[0];
   const { apply } = Reflect;
-  const read = CanvasRenderingContext2D.prototype.getImageData;
-  const write = CanvasRenderingContext2D.prototype.putImageData;
-  const draw = CanvasRenderingContext2D.prototype.drawImage;
-  const context = HTMLCanvasElement.prototype.getContext;
+  // В фоновом потоке есть только OffscreenCanvas.
+  const page2d = globalThis.CanvasRenderingContext2D?.prototype;
+  const pageCanvas = globalThis.HTMLCanvasElement?.prototype;
+  const { getImageData: read, putImageData: write, drawImage: draw } = page2d ?? {};
+  const context = pageCanvas?.getContext;
   const contextOff = OffscreenCanvas.prototype.getContext;
-  const create = Document.prototype.createElement;
+  const create = globalThis.Document?.prototype.createElement;
 
   // Proxy, а не своя функция: для страницы она выглядит как встроенная.
   const wrap = (object, name, handler) => {
@@ -54,11 +55,13 @@
     try { source = noisyCopy(self); } catch { /* source остаётся прежним */ }
     return apply(target, source, args);
   };
-  wrap(HTMLCanvasElement.prototype, "toDataURL", exportNoisy);
-  wrap(HTMLCanvasElement.prototype, "toBlob", exportNoisy);
+  if (pageCanvas) {
+    wrap(pageCanvas, "toDataURL", exportNoisy);
+    wrap(pageCanvas, "toBlob", exportNoisy);
+  }
   wrap(OffscreenCanvas.prototype, "convertToBlob", exportNoisy);
 
-  for (const proto of [CanvasRenderingContext2D.prototype, off2d]) {
+  for (const proto of page2d ? [page2d, off2d] : [off2d]) {
     wrap(proto, "getImageData", (target, self, args) => {
       const image = apply(target, self, args);
       if (image.data instanceof Uint8ClampedArray) {
@@ -89,4 +92,4 @@
       return typeof value === "number" ? value * scale : value;
     });
   }
-})();
+}]);

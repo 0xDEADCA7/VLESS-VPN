@@ -107,7 +107,7 @@ try:
     popup.js("document.getElementById('notice-prints').click()")
     time.sleep(0.4)
     check("отпечатки: выключены, скрипт слежения снят", visit("g.test", CANVAS % (300, 60, TEXT, "c.toDataURL()")) == []
-          and background.js("chrome.scripting.getRegisteredContentScripts().then(s => s.map(x => x.id + x.js.length).join())") == "prints2")
+          and background.js("chrome.scripting.getRegisteredContentScripts().then(s => s.map(x => x.id + x.js.length).join())") == "prints3")
     popup.js("document.getElementById('notice-prints').click(); document.querySelector('input[name=lang][value=en]').click()")
     time.sleep(1)
     got = visit("h.test", CANVAS % (300, 60, TEXT, "c.toDataURL()"))

@@ -29,6 +29,7 @@
   h1, .score b { font-family: Unbounded, "Segoe UI", sans-serif; font-weight: 600; }
   h1 { margin: 0 0 10px; font-size: clamp(24px, 4vw, 34px); line-height: 1.2; text-wrap: balance; }
   header p { max-width: 65ch; margin: 0; }
+  header .note { margin-top: 16px; padding: 12px 16px; border-radius: 12px; background: #fff; color: #14161f; }
   .scores { display: flex; flex-wrap: wrap; gap: 20px 56px; margin: 28px 0; }
   .score b { display: block; font-size: 34px; line-height: 1.2; font-variant-numeric: tabular-nums; }
   .tools { display: flex; flex-wrap: wrap; gap: 10px; }
@@ -70,6 +71,7 @@
   <div class="wrap">
     <h1>Проверка защиты браузера</h1>
     <p>Что сайты узнают о вас и какая реклама к вам проходит. Страница сама обращается к рекламным адресам, но их код не запускает.</p>
+    <p class="note" id="from-disk" hidden>Страница открыта с диска. В Firefox расширения на таких страницах не работают, поэтому отпечатки будут видны даже с защитой. Откройте её через сервер.</p>
     <div class="scores">
       <div class="score"><b id="score-print">…</b>признаков скрыто</div>
       <div class="score"><b id="score-ads">…</b>рекламы и трекеров остановлено</div>
@@ -182,9 +184,17 @@ const places = {
     worker.terminate();
     return event?.data;
   },
+  // Поток из файла сайта: в него подмену добавить труднее. Нужен check-worker.js рядом со страницей.
+  async file() {
+    const worker = new Worker("check-worker.js");
+    worker.postMessage(`(${probe})(self).then((r) => postMessage(r))`);
+    const event = await once(worker, "message", 5000);
+    worker.terminate();
+    return event?.data;
+  },
 };
 const seen = {};
-const PLACE_NAMES = { frame: "новый фрейм", sandbox: "изолированный фрейм", worker: "фоновый поток" };
+const PLACE_NAMES = { frame: "новый фрейм", sandbox: "изолированный фрейм", worker: "фоновый поток", file: "фоновый поток из файла" };
 const ready = Promise.all(Object.entries(places).map(async ([name, job]) => { seen[name] = await job().catch(() => undefined); }));
 
 // Значение на странице подменено, а в другом месте настоящее: сайту хватит и одного места.
@@ -203,7 +213,7 @@ const FONTS = ["Arial", "Arial Black", "Bahnschrift", "Book Antiqua", "Bookman O
 const SAMPLE = "mmMwWLliI0O&1 Жщ";
 const listFonts = (found) => `Найдено ${found.length} из ${FONTS.length}` + (found.length ? `: ${found.slice(0, 5).join(", ")}${found.length > 5 ? "…" : ""}` : "");
 
-function noiseTest(key, what) {
+function noiseTest(key, what, noisy) {
   return async () => {
     await ready;
     if (key === "canvasNoise") changed("canvas", String(seen.page?.canvasHash));
@@ -211,12 +221,12 @@ function noiseTest(key, what) {
     if (noise === undefined) return ok("Браузер не отвечает");
     if (!noise) return bad(`${what} читается точно`);
     const leaks = elsewhere(key, true, (value) => value > 0);
-    return leaks ? warn(`На странице искажено, но точно читается через: ${leaks}`) : ok(`${what} искажено`);
+    return leaks ? warn(`На странице ${noisy}, но точно читается через: ${leaks}`) : ok(`${what} ${noisy}`);
   };
 }
 
 const drawing = [
-  ["Рисунок Canvas", "Одинаковая картинка рисуется на каждом компьютере чуть по-своему", noiseTest("canvasNoise", "Рисунок")],
+  ["Рисунок Canvas", "Одинаковая картинка рисуется на каждом компьютере чуть по-своему", noiseTest("canvasNoise", "Рисунок", "искажён")],
   ["Canvas в файл", "То же через сохранение картинки", async () => {
     const canvas = make("canvas", { width: 64, height: 64 }), ctx = canvas.getContext("2d");
     ctx.fillStyle = "rgb(120, 60, 200)"; ctx.fillRect(0, 0, 64, 64);
@@ -225,7 +235,7 @@ const drawing = [
     const noisy = [data.length > 1100, blob.size > 800];
     return noisy.every(Boolean) ? ok("Файл искажён") : noisy.some(Boolean) ? warn("Искажён только один из двух способов") : bad("Файл точный");
   }],
-  ["Трёхмерная картинка WebGL", "Снимок сцены, которую рисует видеокарта", noiseTest("glNoise", "Изображение")],
+  ["Трёхмерная картинка WebGL", "Снимок сцены, которую рисует видеокарта", noiseTest("glNoise", "Изображение", "искажено")],
   ["Модель видеокарты", "Название из WebGL", async () => {
     await ready;
     const { gpu } = seen.page ?? {};
@@ -374,7 +384,7 @@ const trace = async (host) => {
   const text = await limit(fetch(`https://${host}/cdn-cgi/trace`, { cache: "no-store" }).then((r) => r.text()).catch(() => ""), 8000, "");
   return { ip: text.match(/^ip=(.+)$/m)?.[1] ?? "", country: text.match(/^loc=(.+)$/m)?.[1] ?? "" };
 };
-const visit = trace("1.1.1.1");
+const visit = trace("1.1.1.1").then((found) => (found.ip ? found : trace("1.0.0.1")));
 const countryName = (code) => { try { return new Intl.DisplayNames("ru", { type: "region" }).of(code); } catch { return code || "неизвестно"; } };
 const isPrivate = (ip) => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|127\.|f[cd]|fe80)/i.test(ip);
 
@@ -385,7 +395,8 @@ const network = [
   }],
   ["IPv6 мимо VPN", "Второй адрес, про который часто забывают", async () => {
     const [four, six] = [await visit, await trace("[2606:4700:4700::1111]")];
-    if (!six.ip) return four.ip ? ok("Адреса IPv6 нет", "Нет утечки") : info("Служба проверки не ответила");
+    if (!four.ip) return info("Не с чем сравнить: служба проверки не ответила");
+    if (!six.ip) return ok("Адреса IPv6 нет", "Нет утечки");
     return { ...(six.country === four.country ? info(`${six.ip}, та же страна`) : bad(`${six.ip}, ${countryName(six.country)}, а по IPv4 ${countryName(four.country)}`, "Утечка")), secret: true };
   }],
   ["IP через WebRTC", "Звонки в браузере могут идти в обход прокси", async () => {
@@ -678,6 +689,7 @@ for (const [title, about, tests, part, button] of GROUPS) {
   $("groups").append(section);
 }
 
+$("from-disk").hidden = location.protocol !== "file:";
 for (const job of jobs) if (job.auto) start(job);
 Promise.all(jobs.filter((job) => job.auto).map((job) => job.done)).then(() => {
   localStorage.checkBefore = JSON.stringify(now);

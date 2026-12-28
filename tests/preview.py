@@ -44,6 +44,8 @@ class Handler(SimpleHTTPRequestHandler):
             self.reply((TESTS / "preview.html").read_text("utf-8"), "text/html")
         elif path == "/check":  # проверка отпечатков и рекламы, ей нужен обычный адрес, а не файл
             self.reply((TESTS.parent / "docs" / "check.html").read_text("utf-8"), "text/html")
+        elif path == "/check-worker.js":
+            self.reply((TESTS.parent / "docs" / "check-worker.js").read_text("utf-8"), "text/javascript")
         elif path == "/popup.html":
             self.reply((EXTENSION / "popup.html").read_text("utf-8").replace("<head>", '<head><script src="preview.js"></script>', 1), "text/html")
         elif path == "/preview.js":

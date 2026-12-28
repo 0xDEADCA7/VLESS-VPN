@@ -1,5 +1,5 @@
 // Вместо настоящей видеокарты сайты видят распространённую модель.
-(() => {
+(globalThis.vlessGuards ??= []).push([() => {
   const { apply } = Reflect;
   const VENDOR = 0x9245, RENDERER = 0x9246; // WEBGL_debug_renderer_info
   const windows = navigator.platform.startsWith("Win");
@@ -36,4 +36,4 @@
       }) });
     }
   }
-})();
+}]);
