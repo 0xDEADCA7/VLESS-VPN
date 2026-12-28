@@ -43,24 +43,31 @@ p { color: #a9afc2; }
 <div class="text"><img src="ICON"><h1>VLESS VPN</h1><p>VPN, блокировка рекламы и защита от слежки в одном расширении для браузера</p></div>"""
 
 def scheme(dark):
-    """Схема «Как это работает»."""
+    """Схема «Как это работает»: сверху управление, снизу трафик, номера совпадают с шагами в README."""
     ink, soft, line, field, paper = ("#f2f3f8", "#a9afc2", "#3a4054", "#171a24", "#0d1117") if dark else ("#14161f", "#5a6072", "#cfd4e2", "#f5f6fa", "#ffffff")
-    blue = "#6f8aff" if dark else "#1f45ff"
-    def node(x, y, w, title, sub, main=False):
-        return (f'<rect x="{x}" y="{y}" width="{w}" height="88" rx="18" fill="{"#1f45ff" if main else paper}" stroke="{"#1f45ff" if main else line}" stroke-width="2"/>'
-                f'<text x="{x + w / 2}" y="{y + (40 if sub else 52)}" class="t" fill="{"#fff" if main else ink}">{title}</text><text x="{x + w / 2}" y="{y + 66}" class="s" fill="{"#dfe5ff" if main else soft}">{sub}</text>')
-    def arrow(path, color, width=2.5):
-        return f'<path d="{path}" fill="none" stroke="{color}" stroke-width="{width}" marker-end="url(#{"b" if color == blue else "g"})"/>'
-    def label(x, y, text, anchor="middle"):
-        return f'<text x="{x}" y="{y}" class="s" fill="{soft}" style="text-anchor:{anchor}">{text}</text>'
-    head = lambda i, c: f'<marker id="{i}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1l7 4-7 4" fill="none" stroke="{c}" stroke-width="2"/></marker>'
-    return (FONT_CSS + f'''* {{ margin: 0; }} body {{ overflow: hidden; background: {paper}; }} svg {{ display: block; }} text {{ font-family: G; text-anchor: middle; }} .t {{ font-size: 25px; font-weight: 600; }} .s {{ font-size: 19px; }}</style>
-<svg width="1280" height="372" viewBox="0 0 1280 372"><defs>{head("b", blue)}{head("g", soft)}</defs>
-<rect x="2" y="2" width="776" height="368" rx="28" fill="{field}"/>{label(34, 44, "Ваш компьютер", "start")}'''
-        + arrow("M256 118H520", blue, 3.5) + label(388, 102, "трафик, вход по паролю") + arrow("M744 118H894", blue, 3.5) + label(838, 102, "шифруется") + arrow("M1080 118H1126", blue, 3.5)
-        + arrow("M144 162V296H270", soft) + label(160, 236, "команды", "start") + arrow("M490 296H632V168", soft) + label(616, 236, "запускает", "end")
-        + node(32, 74, 224, "Браузер", "с расширением") + node(526, 74, 218, "Xray", "только локально", True) + node(276, 252, 214, "Приложение", "на Rust")
-        + node(900, 74, 180, "Ваш сервер", "") + node(1132, 74, 146, "Сайты", "") + "</svg>")
+    blue = "#5b78ff" if dark else "#1f45ff"
+
+    def node(x, y, w, title, sub="", h=92, main=False):
+        fill, edge, one, two = ("#1f45ff", "#1f45ff", "#fff", "#dfe5ff") if main else (paper, line, ink, soft)
+        middle = y + h / 2
+        return (f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="18" fill="{fill}" stroke="{edge}" stroke-width="2"/>'
+                f'<text x="{x + w / 2}" y="{middle + (-4 if sub else 9)}" class="t" fill="{one}">{title}</text><text x="{x + w / 2}" y="{middle + 26}" class="s" fill="{two}">{sub}</text>')
+
+    def step(n, x1, x2, y, text, color, at=None):
+        at = at or (x1 + x2) / 2
+        dash = "" if color == blue else 'stroke-dasharray="7 6"'
+        tip = f'<path d="M{x2 - 13} {y - 7}l9 7-9 7" fill="none" stroke="{color}" stroke-width="3"/>'
+        badge = f'<circle cx="{at}" cy="{y}" r="16" fill="{color}"/><text x="{at}" y="{y + 7}" class="n" fill="{paper if color == soft else "#fff"}">{n}</text>' if n else ""
+        return f'<path d="M{x1} {y}H{x2 - 5}" stroke="{color}" stroke-width="3" {dash}/>{tip}{badge}<text x="{at}" y="{y - 28}" class="s" fill="{soft}">{text}</text>'
+
+    return (FONT_CSS + f'''* {{ margin: 0; }} body {{ overflow: hidden; background: {paper}; }} svg {{ display: block; }}
+text {{ font-family: G; text-anchor: middle; }} .t {{ font-size: 26px; font-weight: 600; }} .s {{ font-size: 21px; }} .n {{ font-size: 20px; font-weight: 600; }}</style>
+<svg width="1384" height="376" viewBox="0 0 1384 376"><rect x="2" y="2" width="904" height="372" rx="28" fill="{field}"/>
+<text x="34" y="44" class="s" fill="{soft}" style="text-anchor:start">Ваш компьютер</text>'''
+            + step(1, 212, 336, 118, "команды", soft) + step(2, 640, 736, 118, "запуск", soft)
+            + step(3, 212, 736, 296, "локальный прокси 127.0.0.1", blue) + step(4, 876, 1036, 296, "VLESS и др.", blue, 971) + step(0, 1208, 1256, 296, "", blue)
+            + node(32, 72, 180, "Расширение") + node(336, 72, 304, "Ретранслятор команд") + node(32, 250, 180, "Браузер")
+            + node(736, 72, 140, "Xray", h=270, main=True) + node(1036, 250, 172, "VPN-сервер") + node(1256, 250, 126, "Сайты") + "</svg>")
 
 
 proc, new_tab, worker = launch(sys.argv[1], tempfile.mkdtemp(), "MAP * 127.0.0.1:9", "ru")
@@ -90,9 +97,9 @@ try:
             save(f"{name}{suffix}.png", 420, 600)
     with tempfile.TemporaryDirectory() as folder:
         html = Path(folder) / "page.html"
-        for name, source, height in (("banner", BANNER, 560), ("scheme", scheme(False), 372), ("scheme-dark", scheme(True), 372)):
+        for name, source, width, height in (("banner", BANNER, 1280, 560), ("scheme", scheme(False), 1384, 376), ("scheme-dark", scheme(True), 1384, 376)):
             html.write_text(source.replace("FONTS", (ROOT / "extension/fonts").as_uri()).replace("SHOTS", HERE.as_uri()).replace("ICON", (ROOT / "extension/icon.png").as_uri()), "utf-8")
             page.go(html.as_uri())
-            save(name + ".png", 1280, height)
+            save(name + ".png", width, height)
 finally:
     proc.kill()
