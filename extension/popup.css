@@ -215,7 +215,6 @@ body.guarded #guard-all { background: var(--on); color: var(--on-ink); }
 .what:hover, .what[aria-expanded=true] { color: var(--ink); }
 @media (hover: none) { .what { opacity: 1; } }
 .about { margin-bottom: 16px; padding: 12px 14px; border-radius: 12px; background: var(--field); font-size: 14px; scroll-margin-bottom: 16px; }
-.about small { margin-top: 8px; }
 .switch:has(+ .about:not([hidden])) { border-bottom-color: transparent; }
 #incognito { justify-content: space-between; height: auto; min-height: 76px; padding: 0; border-bottom: 1px solid var(--line); text-align: left; }
 #incognito b { font-size: 16px; color: var(--bad); }

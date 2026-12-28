@@ -154,7 +154,7 @@ try:
         popup.js("document.activeElement.blur(); document.querySelector('#panel-block .page').scrollTop = 9999")
         snap(f"block-bottom-{lang}")
         click("tab-security"); snap(f"security-off-{lang}")
-        popup.js("chrome.storage.local.get('stats').then(({stats}) => { Object.values(stats).at(-1).ports = 14; return chrome.storage.local.set({stats, guard: {ports: true, webrtc: true, links: true, timezone: true, canvas: true, gpu: true}}) })")
+        popup.js("chrome.storage.local.get('stats').then(({stats}) => { return chrome.storage.local.set({stats, guard: {ports: true, webrtc: true, links: true, timezone: true, canvas: true, gpu: true}}) })")
         snap(f"security-{lang}")
         before = popup.js("[...document.querySelectorAll('#panel-security input')].map(x => x.checked).join()")
         opened = popup.js("[...document.querySelectorAll('.what')].map(b => { b.click(); const open = [...document.querySelectorAll('.about')].filter(p => !p.hidden); return open.length == 1 && b.closest('.switch').nextElementSibling == open[0] && open[0].textContent.length > 60 && b.offsetTop - b.previousElementSibling.offsetTop < 8 })")

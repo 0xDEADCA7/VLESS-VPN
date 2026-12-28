@@ -1,4 +1,4 @@
-// Статистика блокировки за неделю: storage.local.stats = { "2026-12-27": { ads, danger, custom, ports, miner, loggers, hosts } }.
+// Статистика блокировки за неделю: storage.local.stats = { "2026-12-27": { ads, danger, custom, hosts } }.
 // Хранятся только количества и заблокированные домены, а не страницы, которые открывал пользователь.
 const STATS_DAYS = 7;
 const HOSTS_PER_DAY = 300;
@@ -44,16 +44,11 @@ async function onCaught(name, url, tabId) {
   const { hostname } = new URL(url);
   const site = name === "ports" || name === "loggers" ? siteOf(tab) : tab && name === "danger" ? hostname : "";
   if (site) notify(name, { key: "say_" + name, args: { site, host: hostname } }, site);
-  // О каждом невидимом пикселе не сообщаем, их много. В окне они в одном числе с логгерами.
-  if (name === "pixels" || name === "loggers") return count({ name: "loggers" });
-  // Для портов хранится только количество: домен здесь это адрес в домашней сети.
+  // Считаются только списки со вкладки «Блокировка».
+  if (["ports", "loggers", "pixels"].includes(name)) return;
   // Если вкладку определить не удалось, домен не записываем: вдруг она была инкогнито.
-  count(name === "ports" ? { name } : { name, host: tab && mainDomain(hostname) });
-}
-
-function count(item) {
   if (!caught.length) setTimeout(saveCaught, 1000);
-  caught.push(item);
+  caught.push({ name, host: tab && mainDomain(hostname) });
 }
 
 chrome.runtime.onMessage.addListener((msg, _sender, reply) => {

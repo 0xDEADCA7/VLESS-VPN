@@ -55,7 +55,6 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     const site = siteOf(sender.tab);
     if (!site) return;
     notify("miner", { key: "say_miner", args: { site } }, site);
-    count({ name: "miner" });
   } else if (msg.cmd === "testNotice") {
     showNotice("test", "notice_test", "say_test").then(() => reply({ ok: true }), (e) => reply({ error: describe(e) }));
     return true;

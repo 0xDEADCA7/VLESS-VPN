@@ -6,8 +6,8 @@
   let working = false;
 
   async function render() {
-    const { guard = {}, blocker = {}, stats = {}, enabled, servers = [], selected } =
-      await chrome.storage.local.get(["guard", "blocker", "stats", "enabled", "servers", "selected"]);
+    const { guard = {}, blocker = {}, enabled, servers = [], selected } =
+      await chrome.storage.local.get(["guard", "blocker", "enabled", "servers", "selected"]);
     const count = NAMES.filter((name) => guard[name]).length;
     document.body.classList.toggle("guarded", count > 0);
     $("guard-title").textContent = t(count ? "guard_on" : "guard_off");
@@ -16,13 +16,6 @@
     $("guard-all").textContent = t(all ? "turn_all_off" : "turn_all_on");
     $("guard-all").onclick = () => change(Object.fromEntries(NAMES.map((name) => [name, !all])));
     if (!working) for (const name of NAMES) $("guard-" + name).checked = !!guard[name];
-    // Счётчик расширение ведёт само. Он в подробном описании, чтобы не вытеснять краткое.
-    for (const name of ["ports", "miner", "loggers"]) {
-      const n = weekTotal(stats, name);
-      $(name + "-week").hidden = !n;
-      $(name + "-week").textContent = t("week_stopped", { n: number(n) });
-    }
-
     const zone = vlessZones[servers.find((s) => s.id === selected)?.country];
     $("timezone-info").textContent = !enabled ? t("timezone_hint") : zone ? t("timezone_now", { zone }) : t("timezone_unknown");
 
@@ -57,9 +50,8 @@
     row.htmlFor = input.id; // иначе подпись относилась бы к кнопке и не включала защиту
     input.setAttribute("aria-labelledby", title.id); // иначе в название попал бы текст кнопки
     input.setAttribute("aria-describedby", hint.id);
-    const text = element("p");
-    text.dataset.t = name + "_about";
-    const about = element("div", { className: "about", id: name + "-about", hidden: true }, text, element("small", { id: name + "-week", hidden: true }));
+    const about = element("p", { className: "about", id: name + "-about", hidden: true });
+    about.dataset.t = name + "_about";
     const what = element("button", { type: "button", className: "what" });
     what.dataset.t = "what";
     what.setAttribute("aria-controls", about.id);
@@ -73,7 +65,7 @@
       what.setAttribute("aria-expanded", String(open));
       if (open) for (const el of [about, row]) el.scrollIntoView({ block: "nearest" });
     });
-    langReady.then(() => { for (const el of [what, text]) el.textContent = t(el.dataset.t); });
+    langReady.then(() => { for (const el of [what, about]) el.textContent = t(el.dataset.t); });
     title.after(what);
     row.after(about);
   }
@@ -132,7 +124,7 @@
   });
 
   chrome.storage.onChanged.addListener((changes) => {
-    if (["guard", "blocker", "stats", "enabled", "servers", "selected"].some((key) => changes[key])) render();
+    if (["guard", "blocker", "enabled", "servers", "selected"].some((key) => changes[key])) render();
   });
   document.addEventListener("langchange", render);
   langReady.then(render);

@@ -169,8 +169,8 @@ try:
     normal = [visit(h, '<img src="http://cdn.test/dot.gif" style="width:80px;height:20px"><img src="http://cdn.shop.test/own.gif" width=1 height=1>')[0] for h in ("www.shop.test", "m.shop.test")]
     check("растянутая точка и картинка своего сайта не трогаются", [sorted(x) for x in normal] == [["cdn.shop.test/own.gif", "cdn.test/dot.gif"]] * 2, normal)
     time.sleep(1.2)
-    stats = popup.js("chrome.storage.local.get('stats').then(s => Object.values(s.stats).at(-1))")
-    check("посчитано без адресов", stats["loggers"] > 10 and not [h for h in stats["hosts"] if "evil" not in h], stats)
+    stats = popup.js("chrome.storage.local.get('stats').then(s => Object.values(s.stats ?? {}).at(-1) ?? null)")
+    check("в статистику не попадает", "loggers" not in (stats or {}) and not [h for h in (stats or {}).get("hosts", {}) if "evil" not in h], stats)
     popup.js("chrome.runtime.sendMessage({cmd: 'allowSite', site: 'forum.test', allow: true})"); time.sleep(0.3)
     check("сайт из исключений не трогаем", len(visit("forum.test", '<img src="http://iplogger.org/a.gif">')[0]) == 1)
     check("защита выключается", guard(shorts=False, loggers=False) == "ok" and len(visit("e.test", '<img src="http://iplogger.org/a.gif"><img src="http://spy.test/logo.gif">')[0]) == 2

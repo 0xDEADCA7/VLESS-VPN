@@ -178,9 +178,8 @@ try:
     check("сайт с Trusted Types работает", value == 1 and not notices, value)
 
     time.sleep(1.2)
-    stats = popup.js("chrome.storage.local.get('stats').then(s => Object.values(s.stats).at(-1))")
-    check("посчитано без адресов", stats == {"miner": 9, "hosts": {}}, stats)
-    check("число видно в окне", popup.js("document.getElementById('miner-week').textContent").endswith(": 9"), popup.js("document.getElementById('miner-week').textContent"))
+    stats = popup.js("chrome.storage.local.get('stats').then(s => Object.values(s.stats ?? {}).at(-1) ?? null)")
+    check("в статистику не попадает", stats is None, stats)
     popup.js("chrome.runtime.sendMessage({cmd: 'allowSite', site: 'a.test', allow: true})")
     time.sleep(0.4)
     check("сайт из исключений не трогаем", visit("a.test", COINHIVE)[1] == ["auth", "submit"])
