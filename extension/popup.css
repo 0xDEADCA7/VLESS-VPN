@@ -204,15 +204,18 @@ body.blocking #panel-block .heading { position: absolute; width: 1px; height: 1p
 #reset-stats { margin: 12px 0 0 -12px; }
 
 /* Безопасность и исключения. */
-#panel-security .hero { display: flex; align-items: center; padding-right: 20px; }
-#panel-security .heading { flex: 1; }
-#panel-security .actions { display: flex; flex: none; flex-direction: column; padding: 16px 0 14px; }
-#check-browser { display: flex; align-items: center; justify-content: center; gap: 4px; height: 28px; margin-top: 6px; padding: 0; border-radius: 6px; font-size: 14px; font-weight: 500; }
-#check-browser span { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
-#check-browser:hover span { text-decoration-thickness: 2px; }
-#check-browser svg { width: 16px; height: 16px; }
+/* Шапка в две строки: состояние и кнопка, под ними счётчик и ссылка на одной линии. */
+#panel-security .hero { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px 16px; padding: 80px 20px 20px; }
+#panel-security .heading { display: contents; }
+#panel-security .heading > * { position: relative; grid-column: 1; margin: 0; }
+#guard-title { grid-row: 1; }
+#guard-detail, #check-browser { grid-row: 2; align-self: baseline; }
+#guard-all, #check-browser { grid-column: 2; }
 #guard-all { background: var(--ink); color: var(--paper); }
 body.guarded #guard-all { background: var(--on); color: var(--on-ink); }
+#check-browser { display: flex; align-items: center; justify-content: center; gap: 4px; height: 28px; margin: -4px 0; padding: 0 10px; border-radius: 8px; font-size: 14px; font-weight: 500; }
+#check-browser svg { width: 14px; height: 14px; transition: transform .15s; }
+#check-browser:hover svg { transform: translate(2px, -2px); }
 #panel-security h2 { padding-top: 12px; color: var(--soft); font-size: 14px; font-weight: 500; }
 #panel-security .about + h2 { padding-top: 24px; }
 .what { height: 22px; margin-left: 8px; padding: 0 9px; border-radius: 11px; background: var(--field); color: var(--soft); font-size: 12px; font-weight: 500; vertical-align: top; opacity: 0; transition: opacity .15s; }
