@@ -416,7 +416,16 @@ const browser = [
     for (let i = 0, last = performance.now(); i < 200000 && performance.now() < last + 60; i++) { const t = performance.now(); if (t > last) { step = Math.min(step, t - last); last = t; } }
     return step >= 0.095 ? ok(`Округлены до ${+step.toFixed(2)} мс`, "Округлены") : bad(`Шаг ${+step.toFixed(4)} мс`);
   }],
-  ["Математика браузера", "Последние знаки выдают движок и систему", async () => info(hash([Math.tan(-1e300), Math.sinh(1), Math.expm1(1), Math.cosh(10), Math.pow(Math.PI, -100)].join()))],
+  // С версии 148 Chrome считает tanh средствами системы, и последний знак у каждой свой. Firefox считает сам.
+  ["Математика браузера", "Последняя цифра в ответе бывает у каждой системы своя", async () => {
+    const answer = Math.tanh(0.8), version = +navigator.userAgent.match(/Chrome\/(\d+)/)?.[1];
+    if (!version) return info(`tanh(0,8) = ${answer}`);
+    if (version < 148) return ok("Chrome до версии 148 считает одинаково на всех системах");
+    const system = { 0.6640367702678489: "Windows", 0.664036770267849: "macOS", 0.6640367702678491: "Linux" }[answer];
+    const named = navigator.userAgent.match(/Windows|Mac OS|Android|Linux/)?.[0].replace("Mac OS", "macOS");
+    if (!system || named === "Android") return info(`tanh(0,8) = ${answer}`);
+    return system === named ? bad(`Ответ как у ${system}, браузер называет её же`) : bad(`Ответ как у ${system}, а браузер называет ${named}`, "Не совпадает");
+  }],
 ];
 
 /* ---------- Сеть и местоположение ---------- */
