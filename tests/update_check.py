@@ -75,7 +75,7 @@ try:
         popup.js("document.getElementById('apply-update').click()")
         time.sleep(0.5)
         check("не вышло: ошибка и кнопка снова доступна", popup.js("document.getElementById('toast-text').textContent") == "Не удалось обновить: x" and not popup.js("document.getElementById('apply-update').disabled"))
-        worker().js("ask = async (m) => { asked.push(m); return { type: 'applied' }; }; chrome.runtime.reload = () => asked.push('reload')")
+        worker().js("ask = async (m) => { asked.push(m); return { type: 'applied' }; }; globalThis.realReload = chrome.runtime.reload; chrome.runtime.reload = () => asked.push('reload')")
         popup.js("document.getElementById('apply-update').click()")
         time.sleep(0.8)
         check("обновление ставится и расширение перезапускается", worker().js("asked.slice(-2)") == [{"cmd": "apply", "version": "99.0.0"}, "reload"], worker().js("asked"))
@@ -85,7 +85,45 @@ try:
             popup.js("document.getElementById('apply-update').click()")
             time.sleep(0.8)
             check("подписанное расширение: страница загрузки", worker().js("asked.slice(-2)") == [{"cmd": "apply", "version": "99.0.0"}, "https://github.com/0xDEADCA7/VLESS-VPN/releases/latest"], worker().js("asked"))
+
+        # --- Без нажатия ---
+        def alone(want, **state):
+            """Попытка поставить скачанную версию самому. want: что должно было произойти."""
+            saved = {"release": {"version": "99.0.0", "ready": True}, "autoInstall": True, "enabled": False, "installed": "", **state}
+            worker().js(f"""(async () => {{ asked = []; chrome.management.getSelf = async () => ({{ installType: 'development' }});
+                ask = async (m) => {{ asked.push(m.cmd); return {{ type: 'applied' }}; }}; await chrome.storage.local.set({json.dumps(saved)}); await installSelf(); }})()""")
+            seen = worker().js("asked")
+            return seen == want or print("     ", seen)
+        both = ["apply", "reload"]
+        check("само: ставится, когда VPN выключен", alone(both))
+        check("само: по умолчанию выключено", alone([], autoInstall=False) and worker().js("chrome.storage.local.remove('autoInstall').then(() => installSelf())") is False)
+        check("само: не при включённом VPN", alone([], enabled=True))
+        check("само: одна версия один раз", alone([], installed="99.0.0"))
+        check("само: пока не скачано, ждём", alone([], release={"version": "99.0.0", "ready": False}))
+        worker().js("chrome.storage.local.set({enabled: false, installed: '', autoInstall: true, release: {version: '99.0.0', ready: true}}).then(() => { asked = []; ask = async (m) => { asked.push(m.cmd); await chrome.storage.local.set({enabled: true}); return { type: 'applied' }; }; return installSelf(); })")
+        check("само: VPN включили во время установки, перезапуска нет", worker().js("asked") == ["apply"])
+        worker().js("chrome.storage.local.set({enabled: false, installed: ''}).then(() => { asked = []; ask = async (m) => { asked.push(m.cmd); return m.cmd === 'download' ? { type: 'downloaded' } : { type: 'applied' }; }; return findUpdate(); })")
+        check("само: сразу после скачивания, без лишнего уведомления", worker().js("asked") == ["download", *both], worker().js("asked"))
+        background = worker()  # каждое подключение заново подменяет уведомления, они попадают в shown
+        background.js(f"shown.splice(0); chrome.storage.local.set({{installed: '{own}'}}).then(sayInstalled)")
+        time.sleep(0.3)
+        shown = background.js("shown.map(x => x[1]).concat(asked.filter(x => x[0] === 'notice').map(x => x[1]))")
+        check("после установки одно сообщение", shown == [f"Установлена версия {own}."], shown)
+        background.js("chrome.storage.local.remove(['autoInstall', 'installed', 'release'])")
+        popup.go(POPUP, 0.8)
+        popup.js("document.getElementById('auto-install').click()")
+        time.sleep(0.2)
+        check("переключатель в настройках", popup.js("chrome.storage.local.get('autoInstall').then(s => s.autoInstall)") is True)
         check("сервер добавлен", popup.js(ROWS) == 1 and popup.js("document.getElementById('link').value") == "")
+        if not FIREFOX:
+            # По-настоящему: в папке новые файлы, расширение перезапускает себя само.
+            (ext / "manifest.json").write_text(json.dumps({**manifest, "version": "99.0.0"}), "utf-8")
+            old = worker()
+            old.js("chrome.runtime.reload = realReload; chrome.storage.local.set({release: {version: '99.0.0', ready: true}, notices: {update: false}})")
+            old.js("ask = async () => ({ type: 'applied' }); setTimeout(installSelf, 100); 1")
+            time.sleep(2.5)
+            fresh = worker().js("chrome.runtime.getManifest().version")
+            check("само: после перезапуска работает новая версия, серверы целы", fresh == "99.0.0" and worker().js("chrome.storage.local.get('servers').then(s => s.servers.length)") == 1, fresh)
 finally:
     if proc:
         proc.kill(); proc.wait()

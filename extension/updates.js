@@ -1,5 +1,5 @@
 // Новые версии: раз в день смотрим последний выпуск на GitHub. Скачивает его и сверяет сумму приложение,
-// а ставит, когда пользователь нажмёт «Обновить».
+// а ставит, когда пользователь нажмёт «Обновить» или, если он так выбрал, само при выключенном VPN.
 const RELEASES_PAGE = "https://github.com/0xDEADCA7/VLESS-VPN/releases/latest";
 const RELEASES = "https://api.github.com/repos/0xDEADCA7/VLESS-VPN/releases/latest";
 
@@ -21,6 +21,7 @@ async function findUpdate() {
   await closeHostIfIdle();
   const release = { version, ready: reply?.type === "downloaded" };
   await chrome.storage.local.set({ release });
+  if (await installSelf()) return null;
   if (before?.version !== version) notify("update", { key: "say_update", args: { version } });
   return release;
 }
@@ -30,12 +31,41 @@ async function applyUpdate() {
   const reply = await ask({ cmd: "apply", version: release?.version ?? "" });
   if (reply.type !== "applied") throw fail(reply.code ?? "update_failed", { detail: reply.detail ?? "" });
   await chrome.storage.local.remove("release");
+  await closeHostIfIdle();
   // Приложение заменило файлы в своей папке, и расширение из неё достаточно перезагрузить.
   // Подписанное лежит в самом Firefox, для него открываем страницу загрузки.
-  if (!FIREFOX || (await chrome.management.getSelf()).installType === "development") return true;
+  if (await canInstallSelf()) return true;
   await chrome.tabs.create({ url: RELEASES_PAGE });
   return false;
 }
+
+// Подписанное расширение для Firefox приложение заменить не может.
+const canInstallSelf = async () => !FIREFOX || (await chrome.management.getSelf()).installType === "development";
+
+// Ставит скачанную версию без нажатия. При включённом VPN нельзя: пока расширение перезапускается,
+// браузер на мгновение остаётся без прокси. Открытое окно тоже не закрываем.
+let installing = null;
+const installSelf = () => (installing ??= tryInstall().finally(() => { installing = null; }));
+
+async function tryInstall() {
+  const { autoInstall, release, enabled, installed } = await chrome.storage.local.get(["autoInstall", "release", "enabled", "installed"]);
+  // Одну версию ставим сами один раз: если она почему-то не встала, перезапускаться по кругу нельзя.
+  if (!autoInstall || !release?.ready || enabled || pending || installed === release.version) return false;
+  if (await popupOpen() || !await canInstallSelf()) return false;
+  await chrome.storage.local.set({ installed: release.version });
+  try { await applyUpdate(); } catch { return false; } // в окне останется кнопка «Обновить»
+  // За это время VPN могли включить. Файлы уже новые, и окно предложит «Применить».
+  if ((await chrome.storage.local.get("enabled")).enabled) return true;
+  chrome.runtime.reload();
+  return true;
+}
+
+async function sayInstalled() {
+  const { version } = chrome.runtime.getManifest();
+  const { installed } = await chrome.storage.local.get("installed");
+  if (installed === version) notify("update", { key: "say_installed", args: { version } });
+}
+chrome.runtime.onInstalled.addListener(({ reason }) => { if (reason === "update") sayInstalled(); });
 
 chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
   if (msg.cmd === "checkUpdates") {
@@ -48,10 +78,12 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
 });
 
 chrome.alarms.onAlarm.addListener(async (alarm) => {
+  if (alarm.name === "lists") return void installSelf(); // раз в час: вдруг VPN уже выключили
   if (alarm.name !== "updates") return;
   const { autoUpdate = true } = await chrome.storage.local.get("autoUpdate");
   if (autoUpdate) checkUpdates().catch(() => {}); // нет связи: попробуем в следующий раз
 });
+chrome.runtime.onStartup.addListener(() => { installSelf(); });
 chrome.alarms.get("updates").then((alarm) => {
   if (!alarm) chrome.alarms.create("updates", { delayInMinutes: 2, periodInMinutes: 1440 });
 });

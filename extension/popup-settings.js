@@ -43,6 +43,8 @@
   });
   chrome.storage.local.get("autoUpdate").then(({ autoUpdate = true }) => { $("auto-update").checked = autoUpdate; });
   $("auto-update").addEventListener("change", (e) => chrome.storage.local.set({ autoUpdate: e.target.checked }));
+  chrome.storage.local.get("autoInstall").then(({ autoInstall = false }) => { $("auto-install").checked = autoInstall; });
+  $("auto-install").addEventListener("change", (e) => chrome.storage.local.set({ autoInstall: e.target.checked }));
   $("check-updates").addEventListener("click", async () => {
     $("check-updates").disabled = true;
     toast(t("checking_updates"));
