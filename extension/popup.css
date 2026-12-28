@@ -204,19 +204,10 @@ body.blocking #panel-block .heading { position: absolute; width: 1px; height: 1p
 #reset-stats { margin: 12px 0 0 -12px; }
 
 /* Безопасность и исключения. */
-/* Шапка в две строки: состояние и кнопка, под ними счётчик и ссылка на одной линии. */
-#panel-security .hero { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px 16px; padding: 80px 20px 20px; }
-#panel-security .heading { display: contents; }
-#panel-security .heading > * { position: relative; grid-column: 1; margin: 0; }
-#guard-title { grid-row: 1; }
-#guard-detail, #check-browser { grid-row: 2; align-self: baseline; }
-#guard-all, #check-browser { grid-column: 2; min-width: 150px; }
+#panel-security .hero { display: flex; align-items: center; padding-right: 20px; }
+#panel-security .heading { flex: 1; }
 #guard-all { background: var(--ink); color: var(--paper); }
 body.guarded #guard-all { background: var(--on); color: var(--on-ink); }
-/* Текст стоит ровно под текстом кнопки: стрелка висит справа и в ширину не входит. */
-#check-browser { display: flex; align-items: center; justify-content: center; gap: 3px; height: 28px; margin: -4px 0; padding: 0 16px; border-radius: 8px; font-size: 11px; font-weight: 400; }
-#check-browser svg { width: 11px; height: 11px; margin-right: -14px; transition: transform .15s; }
-#check-browser:hover svg { transform: translate(2px, -2px); }
 #panel-security h2 { padding-top: 12px; color: var(--soft); font-size: 14px; font-weight: 500; }
 #panel-security .about + h2 { padding-top: 24px; }
 .what { height: 22px; margin-left: 8px; padding: 0 9px; border-radius: 11px; background: var(--field); color: var(--soft); font-size: 12px; font-weight: 500; vertical-align: top; opacity: 0; transition: opacity .15s; }
@@ -225,8 +216,9 @@ body.guarded #guard-all { background: var(--on); color: var(--on-ink); }
 @media (hover: none) { .what { opacity: 1; } }
 .about { margin-bottom: 16px; padding: 12px 14px; border-radius: 12px; background: var(--field); font-size: 14px; scroll-margin-bottom: 16px; }
 .switch:has(+ .about:not([hidden])) { border-bottom-color: transparent; }
-#incognito { justify-content: space-between; height: auto; min-height: 76px; padding: 0; border-bottom: 1px solid var(--line); text-align: left; }
-#incognito b { font-size: 16px; color: var(--bad); }
+#incognito, #check-browser { justify-content: space-between; height: auto; min-height: 76px; padding: 0; border-bottom: 1px solid var(--line); text-align: left; }
+#incognito b, #check-browser b { font-size: 16px; }
+#incognito b { color: var(--bad); }
 #panel-security .open-allowed { border-bottom: 0; }
 #allowed-form { display: flex; flex: none; gap: 8px; margin-top: 12px; }
 #allowed-error { margin-top: 8px; }
