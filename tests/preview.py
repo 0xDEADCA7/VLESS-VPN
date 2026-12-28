@@ -19,6 +19,9 @@ def variants():
     return VARIANTS.read_text("utf-8") if VARIANTS else "{}"
 
 
+CHECK = {"/check": "check.html"} | {"/" + name: name for name in ("check.html", "check.en.html", "check-simple.html", "check-simple.en.html", "check-worker.js")}
+
+
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *args):
         super().__init__(*args, directory=str(EXTENSION))
@@ -42,10 +45,9 @@ class Handler(SimpleHTTPRequestHandler):
         path = self.path.split("?")[0]
         if path == "/":
             self.reply((TESTS / "preview.html").read_text("utf-8"), "text/html")
-        elif path == "/check":  # проверка отпечатков и рекламы, ей нужен обычный адрес, а не файл
-            self.reply((TESTS.parent / "docs" / "check.html").read_text("utf-8"), "text/html")
-        elif path == "/check-worker.js":
-            self.reply((TESTS.parent / "docs" / "check-worker.js").read_text("utf-8"), "text/javascript")
+        elif path in CHECK:  # проверка отпечатков и рекламы, ей нужен обычный адрес, а не файл
+            file = TESTS.parent / "docs" / CHECK[path]
+            self.reply(file.read_text("utf-8"), "text/javascript" if file.suffix == ".js" else "text/html")
         elif path == "/popup.html":
             self.reply((EXTENSION / "popup.html").read_text("utf-8").replace("<head>", '<head><script src="preview.js"></script>', 1), "text/html")
         elif path == "/preview.js":

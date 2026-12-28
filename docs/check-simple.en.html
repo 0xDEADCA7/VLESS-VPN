@@ -1,0 +1,151 @@
+<!doctype html>
+<!-- Собрано из check-simple.html скриптом translate.py, правьте не здесь. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Browser Test Without JavaScript</title>
+<style>
+  /* Без скриптов результат показывает сама вёрстка. Место под ответ высотой в одну строку: внизу лежит ответ «да»,
+     поверх него «нет». Если картинка, шрифт или что-то ещё сработало, у пробы внутри есть высота, и она сдвигает «нет» за край. */
+  @property --width { syntax: "<length>"; inherits: true; initial-value: 0px; }
+  @property --height { syntax: "<length>"; inherits: true; initial-value: 0px; }
+  @property --columns { syntax: "<integer>"; inherits: true; initial-value: 0; }
+  @property --rows { syntax: "<integer>"; inherits: true; initial-value: 0; }
+  @font-face { font-family: web; src: url(data:font/ttf;base64,AAEAAAAKAIAAAwAgT1MvMlQUWOwAAACsAAAAYGNtYXAADABjAAABDAAAACxnbHlmAAAAAAAAATgAAAAEaGVhZF8WQOUAAAE8AAAANmhoZWEDIgcLAAABdAAAACRobXR4D6AAAAAAAZgAAAAIbG9jYQAAAAAAAAGgAAAABm1heHAAAwABAAABqAAAACBuYW1lAYcZOQAAAcgAAABacG9zdAADAAAAAAIkAAAAIAAEB9ABkAAFAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAABOT05FAEAAMAAwAyD/OAAAAyAAyAAAAAEAAAAAAAAAAAAAACAAAAAAAAEAAwABAAAADAAEACAAAAAEAAQAAQAAADD//wAAADD////RAAEAAAAAAAAAAAABAAAAAQAAFo0oO18PPPUAAwPoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAACAAAAAAAAAAEAAAMg/zgAAAfQAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAACB9AAAAfQAAAAAAAAAAAAAAABAAAAAgAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAABgBOAAMAAQQJAAEAAgAAAAMAAQQJAAIAAgACAAMAAQQJAAMAAgAEAAMAAQQJAAQAAgAGAAMAAQQJAAUAAgAIAAMAAQQJAAYAAgAKAFcAUgBXAFcAMQBXAAAAAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==); }
+  :root {
+    color-scheme: light dark; --paper: #fff; --ink: #14161f; --soft: #5a6072; --line: #e3e5ec; --good: #17713a; --bad: #b52a13; --warn: #8a5300; --link: #1f45ff;
+    --width: 100vw; --height: 100vh; --columns: calc(tan(atan2(var(--width), 1px))); --rows: calc(tan(atan2(var(--height), 1px)));
+  }
+  @media (prefers-color-scheme: dark) { :root { --paper: #171a24; --ink: #f2f3f8; --soft: #a9afc2; --line: #2c3040; --good: #7fdca0; --bad: #ff9d8a; --warn: #ffc46b; --link: #a9b8ff; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 17px/1.5 system-ui, "Segoe UI", sans-serif; }
+  .wrap { max-width: 720px; margin: 0 auto; padding: 0 20px; }
+  header { padding: 32px 0; background: #1f45ff; color: #fff; }
+  header a { color: #fff; }
+  nav { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-bottom: 16px; font-size: 16px; }
+  h1 { margin: 0 0 8px; font-size: 30px; line-height: 1.2; }
+  header p { max-width: 60ch; margin: 0; }
+  section { margin: 36px 0; }
+  h2 { margin: 0 0 4px; font-size: 21px; line-height: 1.3; }
+  section p { max-width: 62ch; margin: 0 0 12px; color: var(--soft); }
+  ul { margin: 0; padding: 0; border-bottom: 1px solid var(--line); list-style: none; }
+  li { display: flex; align-items: flex-start; gap: 16px; padding: 8px 0; border-top: 1px solid var(--line); }
+  li > span:first-child { flex: 1; min-width: 0; }
+  a { color: var(--link); }
+  .links span { color: var(--soft); font-size: 16px; }
+  .state { position: relative; flex: none; width: 9.5em; height: 1.5em; overflow: hidden; font-weight: 600; }
+  .state::before { content: attr(data-on); position: absolute; inset: 0; color: var(--bad); }
+  .state::after { content: attr(data-off); position: relative; display: block; height: 1.5em; background: var(--paper); color: var(--good); }
+  .mild::before { color: var(--warn); }
+  .plain::before, .plain::after { color: var(--soft); }
+  .state > * { display: block; visibility: hidden; }
+  .state img { width: 100%; height: auto; font-size: 0; line-height: 0; }
+  /* Шрифты: рядом две одинаковые строки, повёрнутые вертикально, запасным шрифтом и искомым. Концы строк совпадают по высоте.
+     Шрифта нет: строки одной длины, и «нет» стоит в начале второй на своём месте. Есть: длина другая, и «нет» уезжает за край.
+     Единица ch здесь не годится: при первом открытии Firefox берёт её у временного шрифта. */
+  .state:has(.pair)::after { display: none; }
+  .state .pair { position: absolute; inset: 0 auto auto 0; display: grid; grid-template-columns: max-content max-content; margin-left: -100px; font: 100px/100px monospace; visibility: hidden; }
+  .pair b, .pair i { font-weight: 400; font-style: normal; writing-mode: vertical-rl; white-space: nowrap; }
+  .pair > span { display: flex; flex-direction: column; justify-content: flex-end; width: 100px; contain: size; }
+  .pair i { position: relative; flex: none; }
+  .pair .pair { writing-mode: horizontal-tb; }
+  .pair em { position: absolute; top: 0; left: 0; width: 200px; height: 1.5em; background: var(--paper); color: var(--good); font: 600 17px/1.5 system-ui, "Segoe UI", sans-serif; writing-mode: horizontal-tb; visibility: visible; }
+  .pair .web { font-family: web, monospace; }
+  .state .rest { height: clamp(0px, (mod(var(--width), 50px) + mod(var(--height), 50px)) * 1000 - 1px, 60px); width: 1px; }
+  .size { color: var(--soft); white-space: nowrap; counter-reset: columns var(--columns) rows var(--rows); }
+  .size::before { content: counter(columns) " × " counter(rows); }
+  .js::after, .zoom::after { display: none; }
+  @media (resolution: 1dppx), (resolution: 2dppx) { .zoom::after { display: block; } }
+  @media (prefers-color-scheme: dark) { .dark::after { display: none; } }
+  @media (prefers-reduced-motion: reduce) { .motion::after { display: none; } }
+  @media (prefers-contrast: more), (prefers-contrast: less), (prefers-contrast: custom) { .contrast::after { display: none; } }
+  @media (color-gamut: p3) { .gamut::after { display: none; } }
+  @media (dynamic-range: high) { .hdr::after { display: none; } }
+  @media (pointer: coarse) { .touch::after { display: none; } }
+  .plainview { display: none; }
+  footer { margin: 0 0 48px; color: var(--soft); font-size: 16px; }
+  footer p { max-width: 62ch; margin: 0 0 8px; }
+  @media (max-width: 520px) { li { flex-wrap: wrap; gap: 0 12px; } .links li { display: block; } .links span { display: block; } .state { width: 7.4em; } }
+</style>
+<noscript><style>.js::after { display: block; }</style></noscript>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <nav><a href="check.en.html">Full test with JavaScript</a><a href="check-simple.html" hreflang="ru" lang="ru">Русский</a></nav>
+    <h1>Browser Test Without JavaScript</h1>
+    <p>A simple page for Tor Browser and browsers with scripts turned off. It shows what sites learn about you even without them.</p>
+  </div>
+</header>
+<main class="wrap">
+  <p class="plainview">Your browser doesn’t show styles, so there are no results below. On the other hand, sites can’t learn anything about you through styles.</p>
+  <section>
+    <h2>What is turned on in the browser</h2>
+    <p>The less is turned on, the fewer ways a site has to recognize you. Tor Browser at its strictest security level (Safest) turns off almost everything on this list.</p>
+    <ul>
+    <li><span>JavaScript</span><span class="state js" data-on="On" data-off="Off"></span></li>
+    <li><span>SVG images</span><span class="state mild " data-on="On" data-off="Off"><svg width="1" height="60"></svg></span></li>
+    <li><span>MathML formulas</span><span class="state mild " data-on="On" data-off="Off"><math><mspace width="1px" height="60px"></mspace></math></span></li>
+    <li><span>Fonts from sites</span><span class="state mild " data-on="On" data-off="Off"><span class="pair"><b>mmmmm00000</b><span><i class="web">mmmmm00000<em>Off</em></i></span></span></span></li>
+    </ul>
+  </section>
+  <section>
+    <h2>What is visible without JavaScript</h2>
+    <p>A site learns this from ordinary page styles. The more unusual your settings, the easier it is to tell you apart.</p>
+    <ul>
+    <li><span>Window size</span><span class="value size"></span><span class="state" data-on="Exact" data-off="Rounded"><i class="rest"></i></span></li>
+    <li><span>Screen scaling</span><span class="state zoom" data-on="Unusual" data-off="Common"></span></li>
+    <li><span>Dark theme</span><span class="state mild dark" data-on="Visible" data-off="Not visible"></span></li>
+    <li><span>Reduced motion</span><span class="state motion" data-on="Visible" data-off="Not visible"></span></li>
+    <li><span>High contrast</span><span class="state contrast" data-on="Visible" data-off="Not visible"></span></li>
+    <li><span>Wide color display</span><span class="state gamut" data-on="Visible" data-off="Not visible"></span></li>
+    <li><span>HDR display</span><span class="state hdr" data-on="Visible" data-off="Not visible"></span></li>
+    <li><span>Mouse or touchscreen</span><span class="state plain touch" data-on="Touchscreen" data-off="Mouse"></span></li>
+    </ul>
+  </section>
+  <section>
+    <h2>Fonts on your computer</h2>
+    <p>A site can tell which fonts are installed from the width of the letters. They give away your system and programs.</p>
+    <ul>
+    <li><span>Windows fonts</span><span class="state mild " data-on="Visible" data-off="Not visible"><span class="pair"><b>mmmmm00000</b><span><i style="font-family: 'Segoe UI', monospace">mmmmm00000<span class="pair"><b>mmmmm00000</b><span><i style="font-family: 'Calibri', monospace">mmmmm00000<span class="pair"><b>mmmmm00000</b><span><i style="font-family: 'Tahoma', monospace">mmmmm00000<em>Not visible</em></i></span></span></i></span></span></i></span></span></span></li>
+    <li><span>macOS fonts</span><span class="state mild " data-on="Visible" data-off="Not visible"><span class="pair"><b>mmmmm00000</b><span><i style="font-family: 'Helvetica Neue', monospace">mmmmm00000<span class="pair"><b>mmmmm00000</b><span><i style="font-family: 'Lucida Grande', monospace">mmmmm00000<span class="pair"><b>mmmmm00000</b><span><i style="font-family: 'Geneva', monospace">mmmmm00000<em>Not visible</em></i></span></span></i></span></span></i></span></span></span></li>
+    <li><span>Linux fonts</span><span class="state mild " data-on="Visible" data-off="Not visible"><span class="pair"><b>mmmmm00000</b><span><i style="font-family: 'DejaVu Sans', monospace">mmmmm00000<span class="pair"><b>mmmmm00000</b><span><i style="font-family: 'Ubuntu', monospace">mmmmm00000<span class="pair"><b>mmmmm00000</b><span><i style="font-family: 'Cantarell', monospace">mmmmm00000<em>Not visible</em></i></span></span></i></span></span></i></span></span></span></li>
+    <li><span>Microsoft Office fonts</span><span class="state" data-on="Visible" data-off="Not visible"><span class="pair"><b>mmmmm00000</b><span><i style="font-family: 'Garamond', monospace">mmmmm00000<span class="pair"><b>mmmmm00000</b><span><i style="font-family: 'Century Gothic', monospace">mmmmm00000<span class="pair"><b>mmmmm00000</b><span><i style="font-family: 'Bookman Old Style', monospace">mmmmm00000<span class="pair"><b>mmmmm00000</b><span><i style="font-family: 'Aptos', monospace">mmmmm00000<em>Not visible</em></i></span></span></i></span></span></i></span></span></i></span></span></span></li>
+    <li><span>Adobe fonts</span><span class="state" data-on="Visible" data-off="Not visible"><span class="pair"><b>mmmmm00000</b><span><i style="font-family: 'Myriad Pro', monospace">mmmmm00000<span class="pair"><b>mmmmm00000</b><span><i style="font-family: 'Minion Pro', monospace">mmmmm00000<span class="pair"><b>mmmmm00000</b><span><i style="font-family: 'Adobe Garamond Pro', monospace">mmmmm00000<em>Not visible</em></i></span></span></i></span></span></i></span></span></span></li>
+    <li><span>Other programs</span><span class="state" data-on="Visible" data-off="Not visible"><span class="pair"><b>mmmmm00000</b><span><i style="font-family: 'Open Sans', monospace">mmmmm00000<span class="pair"><b>mmmmm00000</b><span><i style="font-family: 'Roboto', monospace">mmmmm00000<span class="pair"><b>mmmmm00000</b><span><i style="font-family: 'Montserrat', monospace">mmmmm00000<span class="pair"><b>mmmmm00000</b><span><i style="font-family: 'Lato', monospace">mmmmm00000<span class="pair"><b>mmmmm00000</b><span><i style="font-family: 'Noto Sans', monospace">mmmmm00000<span class="pair"><b>mmmmm00000</b><span><i style="font-family: 'Source Sans Pro', monospace">mmmmm00000<em>Not visible</em></i></span></span></i></span></span></i></span></span></i></span></span></i></span></span></i></span></span></span></li>
+    </ul>
+  </section>
+  <section>
+    <h2>Trackers without JavaScript</h2>
+    <p>Instead of code, they place an invisible image on sites. The browser loads it, and the tracker learns your IP address and the time of your visit.</p>
+    <ul>
+    <li><span>Ordinary image, for comparison</span><span class="state plain " data-on="Loaded" data-off="Didn’t load"><img src="https://www.gstatic.com/webp/gallery/5.sm.webp" alt=""></span></li>
+    <li><span>Google Analytics</span><span class="state" data-on="Gets through" data-off="Stopped"><img src="https://www.google-analytics.com/__utm.gif" alt=""></span></li>
+    <li><span>Google Ads</span><span class="state" data-on="Gets through" data-off="Stopped"><img src="https://googleads.g.doubleclick.net/pagead/viewthroughconversion/0/?guid=ON&amp;script=0" alt=""></span></li>
+    <li><span>VK</span><span class="state" data-on="Gets through" data-off="Stopped"><img src="https://vk.com/rtrg?p=VK-RTRG-0-0" alt=""></span></li>
+    <li><span>Top.Mail.ru</span><span class="state" data-on="Gets through" data-off="Stopped"><img src="https://top-fwz1.mail.ru/counter?id=0;js=na" alt=""></span></li>
+    <li><span>LiveInternet</span><span class="state" data-on="Gets through" data-off="Stopped"><img src="https://counter.yadro.ru/hit" alt=""></span></li>
+    <li><span>LinkedIn</span><span class="state" data-on="Gets through" data-off="Stopped"><img src="https://px.ads.linkedin.com/collect/?pid=0&amp;fmt=gif" alt=""></span></li>
+    <li><span>X (Twitter)</span><span class="state" data-on="Gets through" data-off="Stopped"><img src="https://analytics.twitter.com/i/adsct?txn_id=0&amp;p_id=Twitter" alt=""></span></li>
+    <li><span>Comscore</span><span class="state" data-on="Gets through" data-off="Stopped"><img src="https://sb.scorecardresearch.com/p?c1=2&amp;c2=0&amp;cv=2.0&amp;cj=1" alt=""></span></li>
+    <li><span>Quantcast</span><span class="state" data-on="Gets through" data-off="Stopped"><img src="https://pixel.quantserve.com/pixel/p-0.gif" alt=""></span></li>
+    </ul>
+  </section>
+  <section>
+    <h2>Check on other sites</h2>
+    <p>A page without JavaScript can’t show you your IP address, but these sites can.</p>
+    <ul class="links">
+      <li><a href="https://check.torproject.org/" rel="noreferrer">Whether Tor works and what your IP address is</a><span>check.torproject.org</span></li>
+      <li><a href="https://httpbin.org/headers" rel="noreferrer">What your browser tells every site about itself</a><span>httpbin.org</span></li>
+      <li><a href="https://www.torproject.org/download/" rel="noreferrer">Which Tor Browser version is the latest</a><span>torproject.org</span></li>
+    </ul>
+  </section>
+</main>
+<footer class="wrap">
+  <p>There isn’t a single script on this page. Only you see the results. The tracker images really are loaded, but without a site ID or the address of this page.</p>
+  <p>An image may have been stopped by the browser, DNS or provider rather than by a blocker. If the ordinary image didn’t load, the lines below it mean nothing.</p>
+</footer>
+</body>
+</html>

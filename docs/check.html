@@ -33,7 +33,10 @@
 
   /* Шапка: заголовок, две кнопки и вкладки с итогами. Открытая вкладка переходит в страницу. */
   header { background: var(--blue); color: #fff; }
-  .top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 32px 0 28px; }
+  nav { display: flex; flex-wrap: wrap; gap: 4px 20px; padding-top: 20px; }
+  nav a { color: #fff; }
+  .note a { color: #1f45ff; }
+  .top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 16px 0 28px; }
   h1 { margin: 0; font-size: clamp(22px, 3.4vw, 30px); line-height: 1.2; text-wrap: balance; }
   header button { background: #ffffff26; color: #fff; }
   header button.main { background: #fff; color: #14161f; }
@@ -54,7 +57,7 @@
   progress::-moz-progress-bar { background: #fff; }
 
   .lead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 24px 0 12px; }
-  .lead p { flex: 1 1 320px; margin: 0 24px 0 0; max-width: 62ch; }
+  .lead p { flex: 1 1 320px; margin: 0 24px 0 0; }
   .lead button { padding: 5px 14px; font-size: 15px; }
   .lead button[aria-pressed=true] { background: var(--blue); color: #fff; }
 
@@ -140,6 +143,7 @@
 <body>
 <header>
   <div class="wrap">
+    <nav><a href="check.en.html" hreflang="en" lang="en">English</a><a href="check-simple.html">Без JavaScript, для Tor</a></nav>
     <div class="top">
       <div class="head">
         <h1>Проверка защиты браузера</h1>
@@ -152,6 +156,7 @@
       <button class="main" id="again">Проверить ещё раз</button>
     </div>
     <p class="note" id="from-disk" hidden>Страница открыта как файл с диска. Firefox не пускает расширения на такие страницы, поэтому защита здесь не видна. Откройте страницу через сервер.</p>
+    <noscript><style>.top button, .progress { display: none; }</style><p class="note">Этой странице нужен JavaScript, а в вашем браузере он выключен. <a href="check-simple.html">Откройте простую версию</a>, она работает без него.</p></noscript>
     <div class="tabs" role="tablist" id="tabs"></div>
   </div>
 </header>
@@ -281,7 +286,7 @@ const FONTS = ["Arial", "Arial Black", "Bahnschrift", "Book Antiqua", "Bookman O
   "JetBrains Mono", "Leelawadee UI", "Liberation Sans", "Lucida Console", "Lucida Sans Unicode", "Malgun Gothic", "Menlo", "Microsoft YaHei", "Monaco", "MS Gothic", "MV Boli",
   "Noto Sans", "Nirmala UI", "Open Sans", "Palatino Linotype", "Roboto", "Segoe Print", "Segoe Script", "Segoe UI", "SF Pro", "SimSun", "Sitka", "Sylfaen", "Tahoma", "Times New Roman",
   "Trebuchet MS", "Ubuntu", "Verdana", "Webdings", "Wingdings", "Yu Gothic", "Agency FB", "Bodoni MT", "Rockwell", "Monotype Corsiva", "MS Outlook", "Fira Code", "PT Sans", "Lato"];
-const SAMPLE = "mmMwWLliI0O&1 Жщ";
+const SAMPLE = "mmMwWLliI0O&1 \u0416\u0449";
 const listFonts = (found) => `Найдено ${found.length} из ${FONTS.length} проверенных`;
 
 function noiseTest(key, exact, noisy) {
