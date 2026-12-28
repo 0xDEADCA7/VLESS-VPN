@@ -1148,6 +1148,11 @@ function count() {
 
 const start = (job) => (job.done = limit(Promise.resolve().then(job.run), 20000, info("Нет ответа")).catch((e) => info(`Не получилось: ${e.message}`)).then((result) => show(job, result)));
 
+function turn({ more, row, button }, open) {
+  more.hidden = !open;
+  row.classList.toggle("open", open);
+  button.setAttribute("aria-expanded", open);
+}
 function addTest([name, why, run, slow], part, group, manual) {
   const button = make("button", { className: "name", textContent: name });
   button.setAttribute("aria-expanded", false);
@@ -1156,9 +1161,10 @@ function addTest([name, why, run, slow], part, group, manual) {
   const more = make("div", { className: "more", hidden: true }, answer, make("p", { textContent: why }), detailLine, listBox);
   row.addEventListener("click", ({ target }) => {
     if (target.closest(".ask") || getSelection().toString()) return; // ответ на вопрос или выделение текста
-    more.hidden = !more.hidden;
-    row.classList.toggle("open", !more.hidden);
-    button.setAttribute("aria-expanded", !more.hidden);
+    const open = more.hidden, top = row.getBoundingClientRect().top;
+    for (const other of jobs) if (!other.more.hidden) turn(other, false); // открыто всегда одно пояснение
+    turn(job, open);
+    scrollBy(0, row.getBoundingClientRect().top - top); // нажатая строка остаётся под курсором
   });
   const job = { name, button, run, row, more, answer, detailLine, listBox, part, group, auto: !manual, slow };
   jobs.push(job);
