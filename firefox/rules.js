@@ -46,7 +46,7 @@ function judge(request) {
       return { redirectUrl: chrome.runtime.getURL("away.html") + "#" + encodeURIComponent(url) };
     }
   } else if (stopLoggers) {
-    const name = isLogger(url) || !own && isShort(url) && ["image", "imageset", "media", "object", "sub_frame", "ping", "beacon"].includes(type) ? "loggers"
+    const name = isLogger(url) || !own && isShort(url) && ["image", "imageset", "media", "object", "sub_frame", "ping", "beacon", "stylesheet", "font", "script"].includes(type) ? "loggers"
       : !own && ["image", "imageset"].includes(type) && (pixels.has(url.split(/[?#]/)[0]) || PIXEL_URLS.some((pattern) => new RegExp(pattern, "i").test(url))) ? "pixels" : "";
     if (name) {
       countOnce(name, url, tabId);
@@ -65,8 +65,20 @@ function judge(request) {
     countOnce("ports", url, tabId);
     return { cancel: true };
   }
+  if (stopLoggers && !own && tabId >= 0 && ["image", "imageset", "object"].includes(type)) return holdPixel(request);
   if (cleanLinks && request.method === "GET" && (type === "main_frame" || type === "sub_frame")) return withoutMarks(url);
   return {};
+}
+
+// Картинка с чужого сайта ждёт, пока страница ответит, не точка ли это: до сервера запрос ещё не дошёл.
+// Не ответила за секунду или картинки там нет: загружаем как обычно.
+const HOLD = 1000;
+async function holdPixel({ url, tabId, frameId }) {
+  const late = new Promise((done) => setTimeout(done, HOLD, false));
+  const ask = () => chrome.tabs.sendMessage(tabId, { cmd: "isPixel", url }, { frameId });
+  const again = () => new Promise((done) => setTimeout(done, 50)).then(ask); // страница только открывается
+  const pixel = await Promise.race([late, ask().catch(again).catch(() => false)]);
+  return pixel === true ? { cancel: true } : {};
 }
 
 // Картинки и скрипты Firefox запрашивает дважды: заранее и при показе. В статистике это одна блокировка.

@@ -1,6 +1,6 @@
 [package]
 name = "vless-vpn"
-version = "0.15.5"
+version = "0.16.0"
 edition = "2021"
 publish = false
 description = "Связывает расширение браузера с Xray"

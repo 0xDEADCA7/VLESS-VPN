@@ -40,7 +40,10 @@ async function applyGuards() {
   const js = [...GUARDS.filter((name) => guard[name]), ...reports, ...(reports.length ? ["ready"] : [])].map((name) => `guards/${name}.js`);
   const scripts = js.length ? [{ ...common, id: "prints", js, matches: ["<all_urls>"] }] : [];
   if (reports.length) scripts.push({ ...common, id: "relay", js: ["guards/relay.js"], matches: ["<all_urls>"], world: "ISOLATED" });
-  if (guard.loggers) scripts.push({ ...common, id: "pixels", js: ["guards/pixels.js"], matches: ["<all_urls>"], world: "ISOLATED" });
+  if (guard.loggers) {
+    scripts.push({ ...common, id: "pixels", js: ["guards/pixels.js"], matches: ["<all_urls>"], world: "ISOLATED" });
+    scripts.push({ ...common, id: "images", js: ["guards/images.js"], matches: ["<all_urls>"] });
+  }
   // Часовой пояс меняется только там, где сайт видит адрес сервера.
   const country = Object.keys(vlessZones).indexOf(servers.find((s) => s.id === selected)?.country);
   const matches = mode === "list" ? parseSites(sites).map(sitePattern) : ["<all_urls>"];

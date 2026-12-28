@@ -88,15 +88,17 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
 
 /* --- Невидимые картинки, замеченные на страницах --- */
 
-chrome.runtime.onMessage.addListener((msg, sender) => {
+chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (msg.cmd !== "pixel" || !siteOf(sender.tab)) return;
   const { origin, pathname, hostname } = new URL(msg.url);
   if ([sender.url, sender.tab.url].some((page) => URL.canParse(page) && mainDomain(new URL(page).hostname) === mainDomain(hostname))) return;
   enqueue(async () => {
     const { guard = {}, pixels = [] } = await chrome.storage.local.get(["guard", "pixels"]);
-    if (!guard.loggers || pixels.includes(origin + pathname)) return;
-    const next = [...pixels, origin + pathname].slice(-MAX_PIXELS);
+    const known = pixels.includes(origin + pathname);
+    if (!guard.loggers || known !== !!msg.wrong) return;
+    const next = msg.wrong ? pixels.filter((url) => url !== origin + pathname) : [...pixels, origin + pathname].slice(-MAX_PIXELS);
     await chrome.storage.local.set({ pixels: next });
     await applyPixels(next);
-  });
+  }).then(() => reply({}), () => reply({}));
+  return true;
 });

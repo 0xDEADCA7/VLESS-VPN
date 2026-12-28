@@ -90,8 +90,8 @@ async function applyLoggers(on) {
   const content = Object.values(chrome.declarativeNetRequest.ResourceType).filter((type) => type !== "main_frame");
   const conditions = [
     { requestDomains: LOGGERS, resourceTypes: content },
-    // Короткая ссылка вместо картинки или фрейма прячет настоящий адрес.
-    { requestDomains: SHORTENERS, domainType: "thirdParty", resourceTypes: ["image", "media", "object", "sub_frame", "ping"] },
+    // Короткая ссылка вместо картинки, фрейма или стиля прячет настоящий адрес.
+    { requestDomains: SHORTENERS, domainType: "thirdParty", resourceTypes: ["image", "media", "object", "sub_frame", "ping", "stylesheet", "font", "script"] },
     ...PIXEL_URLS.map((regexFilter) => ({ regexFilter, isUrlFilterCaseSensitive: false, domainType: "thirdParty", resourceTypes: ["image"] })),
   ];
   const rules = conditions.map((condition, i) => ({ id: LOGGERS_ID + i, priority: 1, action: { type: "block" }, condition }));

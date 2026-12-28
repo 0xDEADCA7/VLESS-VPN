@@ -96,6 +96,8 @@ class Tab:
             return time.sleep(0.1)
         if method == "Emulation.setTimezoneOverride":
             return self.bidi.call("emulation.setTimezoneOverride", timezone=p["timezoneId"] or None, contexts=[self.context])
+        if method == "Page.bringToFront":
+            return self.bidi.call("browsingContext.activate", context=self.context)
         if method == "Browser.close":
             return self.bidi.call("browser.close")
         # Открытую вкладку news.test окну подставляет TABS.

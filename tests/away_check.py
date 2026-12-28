@@ -2,19 +2,20 @@
 
 Все сервисы подменены локальным сервером, профиль временный.
 """
-import http.server, json, shutil, sys, tempfile, threading, time
+import http.server, json, re, shutil, sys, tempfile, threading, time
 
 from chromium import FIREFOX, POPUP, check, failed, launch
 
 shots = sys.argv[2] if len(sys.argv) > 2 else ""
 hits = []
+PAGES = {}  # адрес -> готовая страница: картинки в ней браузер загружает ещё до разбора
 GIF = b"GIF89a\1\0\1\0\x80\0\0\0\0\0\xff\xff\xff!\xf9\4\1\0\0\0\0,\0\0\0\0\1\0\1\0\0\2\2D\1\0;"
 FINAL = "http://final.test/page?a=1&b=%D1%8F#part"
 MOVES = {  # короткая ссылка -> куда ведёт
     "bit.ly/one": FINAL, "bit.ly/many": "http://clck.ru/2", "clck.ru/2": "http://www.u.to/3", "www.u.to/3": "http://vk.cc/4",
     "vk.cc/4": "http://vk.com/away.php?to=" + "http%3A%2F%2Ffinal.test%2Fdeep%3Fx%3D1", "bit.ly/trap": "http://clck.ru/trap", "clck.ru/trap": "http://iplogger.org/2abc",
     "bit.ly/loop": "http://clck.ru/loop", "clck.ru/loop": "http://bit.ly/loop", "bit.ly/cut": "http://clck.ru/gone", "bit.ly/bad": "http://evil.test/x",
-    "bit.ly/app": "tg://resolve?domain=x", "bit.ly/relative": "/one", "safe.test/hop.gif": "http://iplogger.org/hop.gif",
+    "own.test/go": "http://iplogger.org/2abc", "bit.ly/app": "tg://resolve?domain=x", "bit.ly/relative": "/one", "safe.test/hop.gif": "http://iplogger.org/hop.gif",
 }
 
 
@@ -31,11 +32,12 @@ class Site(http.server.BaseHTTPRequestHandler):
         self.send_response(302 if move else 404 if "gone" in self.path else 200)
         if move:
             self.send_header("Location", local(move))
+        ready = PAGES.get(host + self.path)
         image = ".gif" in self.path or "/open" in self.path
         self.send_header("Content-Type", "image/gif" if image else "text/html")
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
-        self.wfile.write(GIF if image else f'<!doctype html><noscript><META http-equiv="refresh" content="0;URL={local(FINAL)}"></noscript>'.encode() if host == "t.co"
+        self.wfile.write(ready.encode() if ready else GIF if image else f'<!doctype html><noscript><META http-equiv="refresh" content="0;URL={local(FINAL)}"></noscript>'.encode() if host == "t.co"
                          else b"<!doctype html><title>t</title><body>page")
 
     def log_message(self, *a): pass
@@ -156,14 +158,59 @@ try:
     check("скрипты, beacon и fetch тоже", not [h for h in seen() if "iplogger" in h], seen())
     got, _ = visit("forum2.test", '<img src="http://safe.test/hop.gif">')
     check("картинка с перенаправлением на логгер", got == ["safe.test/hop.gif"], got)
-    got, _ = visit("forum3.test", '<img src="http://bit.ly/one"><iframe src="http://clck.ru/2"></iframe>')
-    check("короткая ссылка вместо картинки", got == [], got)
+    got, _ = visit("forum3.test", '<img src="http://bit.ly/one"><iframe src="http://clck.ru/2"></iframe><link rel="stylesheet" href="http://bit.ly/many"><style>@import "http://bit.ly/bad"; @font-face { font-family: q; src: url(http://clck.ru/trap) } p { font-family: q }</style><p>text</p>')
+    check("короткая ссылка вместо картинки, фрейма, стиля и шрифта", got == [], got)
     got, notices = visit("mail.test", '<img src="http://ads.test/pixel.gif?u=1"><img src="http://ads.test/track/open/77"><img src="http://ads.test/1x1.gif"><img src="http://ads.test/photo-pixel-9.gif"><img src="http://mail.test/pixel.gif">')
     check("пиксель узнаётся по адресу, похожие картинки целы", got == ["ads.test/photo-pixel-9.gif"] and not notices, got)
+    for way, html in {"302": "", "meta": '<meta http-equiv="refresh" content="0;url=http://iplogger.org/2abc">', "script": '<script>location = "http://iplogger.org/2abc"</script>'}.items():
+        PAGES["hop.test/" + way] = "<!doctype html>" + local(html)
+        page.go("http://site.test/", 0.3); hits.clear()
+        page.js(f"location.href = {json.dumps(local('http://own.test/go' if way == '302' else 'http://hop.test/' + way))}; 1"); time.sleep(0.9)
+        check(f"чужая страница сама уводит на логгер ({way}): предупреждение", "away.html" in where() and not [h for h in seen() if "iplogger" in h], [where(), seen()])
+
+    # Точки с незнакомых адресов.
+    ways = {
+        "атрибуты": '<img src="{}" width=1 height=1>', "ноль": '<img src="{}" width="0" height="0">', "стиль": '<img src="{}" style="width:1px;height:1px">',
+        "таблица стилей": '<img src="{}" class="px">', "спрятанная": '<img src="{}" height="1" width="1" style="display:none">', "srcset": '<img srcset="{} 1x" width=1 height=1>',
+        "кнопка": '<input type="image" src="{}" width=1 height=1>', "фон": '<div style="width:1px;height:1px;background:url({})"></div>',
+        "embed": '<embed src="{}" width=1 height=1>', "object": '<object data="{}" width=1 height=1></object>', "постер": '<video poster="{}" width=1 height=1></video>',
+    }
+    good = {"большая": '<img src="{}" width=100 height=50>', "растянутая стилем": '<img src="{}" width=1 height=1 class="wide">', "без размера": '<img src="{}">'}
+    style = "<!doctype html><style>.px { width: 1px; height: 1px } .wide { width: 200px; height: 50px }</style><p>text</p>"
+    names = {f"p{i}.test/{i}.gif": way for i, way in enumerate([*ways, *good])}
+    body = "".join(html.format("http://" + url) for url, html in zip(names, [*ways.values(), *good.values()]))
+    port = lambda text: re.sub(r"(//[a-z0-9]+\.test)/", rf"\1:{PORT}/", text) if FIREFOX else text
+    PAGES["mark.test/page"] = style + port(body)
+    page.go("http://mark.test/", 0.4); hits.clear(); page.go("http://mark.test/page", 1.6)
+    got = sorted(names[h] for h in set(seen()) if h in names)
+    # Chrome начинает загрузку раньше проверки. До сервера на этом же компьютере запрос иногда успевает дойти.
+    check("готовая страница: точки не загрузились, обычные картинки целы", set(good) <= set(got) and (got == sorted(good) or not FIREFOX), got)
+    page.go("http://mark.test/", 0.4); hits.clear(); page.go("http://mark.test/page", 1.2)
+    got = sorted(names[h] for h in set(seen()) if h in names)
+    check("второй заход: ни одной точки", not set(got) & set(ways) and {"большая", "растянутая стилем"} <= set(got), got)
+    popup.js("chrome.storage.local.remove('pixels').then(() => 1)"); background.js("applyPixels([]).then(() => 1)")
+    got = visit("js.test", style + body)[0]
+    check("те же точки, добавленные скриптом", sorted(names[h] for h in set(got) if h in names) == sorted(good), got)
+    popup.js("chrome.storage.local.remove('pixels').then(() => 1)"); background.js("applyPixels([]).then(() => 1)")
+
+    page.go("http://js2.test/", 0.4); hits.clear()
+    page.js(port("""(() => { const add = (src, set, put) => { const i = document.createElement('img'); i.src = src; set?.(i); if (put) document.body.append(i); return i; };
+      window.kept = [new Image(1, 1), add('http://s2.test/2.gif', (i) => { i.width = i.height = 1; }), add('http://s3.test/3.gif', (i) => { i.width = i.height = 1; }, true),
+        add('http://s4.test/4.gif', (i) => { i.style.cssText = 'width:1px;height:1px'; }, true), add('http://s5.test/5.gif', (i) => { i.width = 60; i.height = 60; }), add('http://s6.test/6.gif')];
+      kept[0].onload = () => { window.told = 1; }; kept[0].src = 'http://s1.test/1.gif'; return 1; })()""")); time.sleep(0.9)
+    check("точка в памяти страницы не загрузилась, обычная картинка загрузилась", sorted(seen()) == ["s5.test/5.gif", "s6.test/6.gif"], seen())
+    check("страница считает, что точка загрузилась", page.js("window.told === 1") and page.js("kept[4].naturalWidth === 1"))
+    hits.clear(); page.go("http://js3.test/", 0.4); hits.clear()
+    page.js(port("(() => { window.kept = new Image(); kept.src = 'http://s6.test/6.gif?id=2'; return 1 })()")); time.sleep(0.6)
+    check("точка без размера: первый раз прошла, второй заблокирована", seen() == [], seen())
+    page.call("Page.bringToFront")  # в невидимой вкладке браузер размеры не считает
+    page.go("http://late.test/", 0.4); hits.clear()
+    page.js(port("(() => { const i = document.createElement('img'); i.width = i.height = 1; i.id = 'late'; i.src = 'http://s7.test/7.gif'; document.body.append(i); setTimeout(() => { i.style.cssText = 'width:90px;height:40px' }, 1500); return 1 })()")); time.sleep(2.4)
+    check("картинку растянули позже: она вернулась", seen() == ["s7.test/7.gif"] and "7.gif" in page.js("document.getElementById('late').src"), seen())
     tiny = '<img src="http://spy.test/logo.gif?id=%d" style="%s">'
     first, _ = visit("a.test", tiny % (1, "width:1px;height:1px"))
     again, _ = visit("b.test", tiny % (2, "width:1px;height:1px"))
-    check("незнакомый невидимый пиксель: со второго раза заблокирован", first == ["spy.test/logo.gif?id=1"] and again == [], [first, again])
+    check("незнакомый невидимый пиксель заблокирован", again == [] and (first == [] or not FIREFOX), [first, again])
     hidden = visit("c.test", '<img src="http://spy2.test/h.gif" style="display:none">')[0], visit("d.test", '<img src="http://spy2.test/h.gif">')[0]
     check("спрятанный тоже", hidden == (["spy2.test/h.gif"], []), hidden)
     normal = [visit(h, '<img src="http://cdn.test/dot.gif" style="width:80px;height:20px"><img src="http://cdn.shop.test/own.gif" width=1 height=1>')[0] for h in ("www.shop.test", "m.shop.test")]

@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>VLESS VPN: предпросмотр окна</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 24px; margin: 0; padding: 24px 16px; background: light-dark(#e6e8ef, #05070c); color: light-dark(#14161f, #f2f3f8); font: 15px/1.45 "Segoe UI", system-ui, sans-serif; }
+  iframe { flex: none; width: 420px; height: 600px; border: 0; border-radius: 12px; background: #fff; }
+  aside { flex: 0 1 420px; }
+  h1 { margin: 0 0 4px; font-size: 17px; }
+  p { margin: 0 0 16px; color: light-dark(#5a6072, #a9afc2); }
+  label { display: grid; grid-template-columns: auto 1fr; align-items: start; gap: 10px; margin-bottom: 8px; padding: 12px; border: 1px solid light-dark(#cfd4e2, #2b3042); border-radius: 10px; cursor: pointer; }
+  label:has(:checked) { border-color: #1f45ff; }
+  input { margin: 4px 0 0; accent-color: #1f45ff; }
+  button { padding: 8px 14px; border: 1px solid light-dark(#cfd4e2, #2b3042); border-radius: 8px; background: none; color: inherit; font: inherit; cursor: pointer; }
+</style>
+<iframe title="Окно расширения"></iframe>
+<aside>
+  <h1>Предпросмотр окна</h1>
+  <p>Всё нажимается, но VPN и защита на самом деле не включаются. Серверы и числа вымышленные.</p>
+  <div id="variants"></div>
+  <button id="reset">Сбросить настройки</button>
+</aside>
+<script>
+  const frame = document.querySelector("iframe");
+  let key = "";
+  const load = () => frame.contentWindow.location.replace("popup.html");
+
+  async function showVariants() {
+    const all = await (await fetch("variants")).json();
+    key = Object.keys(all)[0] ?? "";
+    const list = all[key] ?? [];
+    const chosen = Math.min(+(localStorage.variant ?? 0), Math.max(list.length - 1, 0));
+    localStorage.variant = chosen;
+    document.getElementById("variants").replaceChildren(...list.map((texts, i) => {
+      const row = document.createElement("label");
+      const radio = Object.assign(document.createElement("input"), { type: "radio", name: "variant", checked: i === chosen });
+      radio.addEventListener("change", () => { localStorage.variant = i; load(); });
+      row.append(radio, `${i + 1}. ${texts.ru}`);
+      return row;
+    }));
+  }
+
+  // Подробное описание, которое сейчас выбирают, раскрываем сразу.
+  frame.addEventListener("load", () => setTimeout(() => {
+    const page = frame.contentDocument;
+    if (page.body.dataset.view === "security") page.querySelector(`[aria-controls="${key.replace("_", "-")}"]`)?.click();
+  }, 300));
+  document.getElementById("reset").addEventListener("click", () => {
+    localStorage.clear();
+    showVariants().then(load);
+  });
+
+  let version;
+  async function watch() {
+    const now = await fetch("changed").then((r) => r.text()).catch(() => version);
+    if (now !== version) { version = now; await showVariants(); load(); }
+    setTimeout(watch, 1000);
+  }
+  watch();
+</script>
