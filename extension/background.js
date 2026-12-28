@@ -122,7 +122,7 @@ function connect() {
       if (!server) throw fail("no_server");
       await setStatus("busy");
       stopIfCancelled();
-      const { keepLog = true } = await chrome.storage.local.get("keepLog");
+      const { keepLog = false } = await chrome.storage.local.get("keepLog");
       const reply = await ask({ cmd: "start", link: server.link, log: keepLog });
       if (reply.type !== "started") throw fail(reply.code, { detail: reply.detail });
       stopIfCancelled();

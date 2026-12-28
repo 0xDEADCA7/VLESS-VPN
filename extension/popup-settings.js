@@ -45,7 +45,7 @@
   $("auto-update").addEventListener("change", (e) => chrome.storage.local.set({ autoUpdate: e.target.checked }));
   chrome.storage.local.get("autoInstall").then(({ autoInstall = false }) => { $("auto-install").checked = autoInstall; });
   $("auto-install").addEventListener("change", (e) => chrome.storage.local.set({ autoInstall: e.target.checked }));
-  chrome.storage.local.get("keepLog").then(({ keepLog = true }) => { $("keep-log").checked = keepLog; });
+  chrome.storage.local.get("keepLog").then(({ keepLog = false }) => { $("keep-log").checked = keepLog; });
   $("keep-log").addEventListener("change", async ({ target }) => {
     target.disabled = true;
     const done = await run({ cmd: "setLog", keep: target.checked });

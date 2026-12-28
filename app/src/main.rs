@@ -137,8 +137,8 @@ fn main() {
             // При включённом VPN скачиваем через него: напрямую GitHub может быть недоступен.
             ("download", core) => drop(thread::spawn(move || answer(&message, |version| update::download(version, core.as_deref().map(|c| &c.proxy))))),
             ("apply", _) => answer(&message, update::apply),
-            ("start", _) => answer(&message, |link| start(link, message["log"] != false)),
-            ("log", _) => answer(&message, |_| match keep_log(message["keep"] != false) {
+            ("start", _) => answer(&message, |link| start(link, message["log"] == true)),
+            ("log", _) => answer(&message, |_| match keep_log(message["keep"] == true) {
                 Ok(()) => Ok(json!({"type": "log"})),
                 Err(e) => fail("log_failed", &e.to_string()),
             }),

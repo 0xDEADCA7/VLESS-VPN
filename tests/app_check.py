@@ -83,8 +83,11 @@ class Host(App, unittest.TestCase):
                 time.sleep(0.1)
             return False
 
+        log.write_text("secret.example")
         self.ask(cmd="start", link=REALITY)
-        self.assertTrue(written())  # без настройки журнал ведётся
+        self.assertFalse(log.exists())  # без настройки журнала нет, прежний стёрт
+        self.ask(cmd="start", link=REALITY, log=True)
+        self.assertTrue(written())
         self.assertEqual(self.ask(cmd="log", keep=False, seq=3), {"type": "log", "seq": 3})
         self.assertFalse(log.exists())  # стёрт при работающем Xray
         self.assertEqual(self.ask(cmd="log", keep=False)["type"], "log")  # стирать уже нечего

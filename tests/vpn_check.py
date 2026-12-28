@@ -173,13 +173,12 @@ try:
 
     journal, recorded = work / "xray.log", lambda: "news.test" in journal.read_text("utf-8", "replace") if journal.exists() else None
     keep_log = lambda: popup.js("(() => { const el = document.getElementById('keep-log'); el.click(); return new Promise((done) => { const t = setInterval(() => { if (!el.disabled) { clearInterval(t); done(el.checked); } }, 30); }); })()")
-    time.sleep(0.3)
+    check("по умолчанию журнала нет", not journal.exists() and popup.js("document.getElementById('keep-log').checked") is False)
+    turned = keep_log(), visit(page), time.sleep(0.3), recorded()
+    check("журнал включается при работающем VPN", turned == (True, "tunnel", None, True), turned)
     before = recorded(), keep_log(), journal.exists(), popup.js("document.getElementById('toast-text').textContent")
     check("журнал выключается при работающем VPN и стирается", before == (True, False, False, "Журнал стёрт и больше не ведётся"), before)
     check("VPN продолжает работать, журнала нет", visit(page) == "tunnel" and not journal.exists())
-    after = keep_log(), visit(page), time.sleep(0.3), recorded()
-    check("журнал включается обратно", after == (True, "tunnel", None, True), after)
-    keep_log()
 
     if FIREFOX:  # прокси выбирает само расширение: без приложения и при ошибке сайты должны быть закрыты
         code = "globalThis.kept ??= session; session = %s; 0"
