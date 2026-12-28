@@ -154,9 +154,18 @@ body.error .dial { width: 84px; height: 84px; }
 .link svg { width: 18px; height: 18px; }
 .link:focus-visible { outline-offset: -4px; }
 #open-sites { padding: 0 16px 0 20px; border-top: 1px solid var(--line); }
-.open-allowed { height: 60px; padding: 0; border-bottom: 1px solid var(--line); }
+/* Строка списка, которая куда-то ведёт. Стоит вровень с текстом страницы, поэтому фона
+   при наведении нет: он прилип бы к буквам. Вместо него оживает стрелка. */
+.row { display: flex; align-items: center; gap: 8px; width: 100%; height: auto; min-height: 76px; padding: 0; border-bottom: 1px solid var(--line); border-radius: 0; font-weight: 400; text-align: left; }
+.row span { flex: 1; }
+.row b { font-size: 16px; }
+.row strong { font-weight: 400; }
+.row svg { width: 18px; height: 18px; transition: color .15s, transform .15s; }
+.row:hover:enabled svg { color: var(--accent); transform: translateX(3px); }
+.row:disabled svg { display: none; }
+.row:focus-visible { outline-offset: 3px; }
+.open-allowed { min-height: 60px; }
 .open-allowed span { font-size: 16px; font-weight: 600; }
-.open-allowed strong { font-weight: 400; }
 #empty { display: flex; flex: 1; flex-direction: column; justify-content: center; padding: 0 28px 12px; }
 #empty h2 { font-size: 19px; }
 #empty p { margin: 6px 0 16px; }
@@ -216,8 +225,7 @@ body.guarded #guard-all { background: var(--on); color: var(--on-ink); }
 @media (hover: none) { .what { opacity: 1; } }
 .about { margin-bottom: 16px; padding: 12px 14px; border-radius: 12px; background: var(--field); font-size: 14px; scroll-margin-bottom: 16px; }
 .switch:has(+ .about:not([hidden])) { border-bottom-color: transparent; }
-#incognito, #check-browser { justify-content: space-between; height: auto; min-height: 76px; padding: 0; border-bottom: 1px solid var(--line); text-align: left; }
-#incognito b, #check-browser b { font-size: 16px; }
+#check-browser:hover svg { transform: translate(2px, -2px); }
 #incognito b { color: var(--bad); }
 #panel-security .open-allowed { border-bottom: 0; }
 #allowed-form { display: flex; flex: none; gap: 8px; margin-top: 12px; }

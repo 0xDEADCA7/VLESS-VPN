@@ -31,6 +31,12 @@ try:
           if (e.matches('button, h1, h2, small, .ping') && e.scrollWidth > e.clientWidth + 1 && !e.matches('#found small')) bad.push(name + ' не влезает: ' + e.textContent.trim());
           const kids = [...e.children].filter(k => shown(k) && getComputedStyle(k).position === 'static').map(k => k.getBoundingClientRect());
           if (getComputedStyle(e).display === 'flex') kids.slice(1).forEach((k, i) => { if (k.top < kids[i].bottom - 1 && k.left < kids[i].right - 1) bad.push(name + ': наезжают') }) }
+        // Фон при наведении не должен прилипать к буквам: у строк без отступов его быть не может.
+        const lit = [...document.styleSheets].flatMap(s => [...s.cssRules]).filter(r => r.selectorText?.includes(':hover') && (r.style.background || r.style.backgroundColor)).map(r => r.selectorText.replaceAll(':hover', ''));
+        for (const e of lit.length ? document.querySelectorAll(lit.join()) : []) { if (!shown(e)) continue;
+          const words = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), range = document.createRange();
+          while (words.nextNode()) { if (!words.currentNode.data.trim()) continue; range.selectNodeContents(words.currentNode); const r = range.getBoundingClientRect();
+            if (r.width && r.left - e.getBoundingClientRect().left < 8) { bad.push((e.id || e.className) + ': фон при наведении впритык к тексту'); break } } }
         const s = document.scrollingElement; if (s.scrollHeight > 600 || s.scrollWidth > 420) bad.push('окно прокручивается'); return bad.join('; ') })()"""
     layout = {}
     def snap(name):

@@ -116,6 +116,7 @@
   // Без этого разрешения настройки прокси на окна инкогнито не действуют вовсе.
   chrome.extension.isAllowedIncognitoAccess().then((can) => { $("incognito").hidden = can; });
   // Свою страницу дополнений Firefox открывать расширениям не даёт, остаётся подсказка.
+  $("incognito").disabled = FIREFOX;
   if (!FIREFOX) $("incognito").addEventListener("click", () => chrome.tabs.create({ url: `chrome://extensions/?id=${chrome.runtime.id}` }));
 
   $("allowed-form").addEventListener("submit", (e) => {
