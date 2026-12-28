@@ -464,9 +464,10 @@ const dns = [["DNS-серверы", "Кто видит адреса сайтов
   const answer = await fetch(`https://bash.ws/dnsleak/test/${id}?json`).then((r) => r.json());
   const { country } = await visit, servers = answer.filter((x) => x.type === "dns");
   if (!servers.length) return info("Служба не увидела запросов");
-  const text = [...new Set(servers.map((x) => `${x.org || x.asn || "неизвестный"}, ${countryName(x.country.toUpperCase())}`))].slice(0, 4).join("; ");
-  return { ...(servers.every((x) => x.country.toUpperCase() === country) ? ok(text, "Та же страна")
-    : servers.some((x) => x.country.toUpperCase() === country) ? warn(`${text}. IP: ${countryName(country)}`, "Есть другие") : bad(`${text}. IP: ${countryName(country)}`, "Другая страна")), secret: true };
+  const text = [...new Set(servers.map((x) => `${x.org || x.asn || "неизвестный"}, ${countryName(x.country.toUpperCase())}`))].slice(0, 6).join("; ");
+  if (servers.every((x) => x.country.toUpperCase() === country)) return ok(text, "Та же страна");
+  // У VPN-сервера DNS часто в другой стране, это не утечка. Утечка, если видны серверы домашнего провайдера.
+  return { ...info(text, "Ответьте сами"), ask: ["Есть среди них ваш интернет-провайдер?", [["Да", bad(text, "Утечка")], ["Нет", ok(text, "Нет утечки")]]] };
 }]];
 
 /* ---------- Заметна ли сама защита ---------- */
