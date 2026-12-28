@@ -209,7 +209,13 @@ body.blocking #panel-block .heading { position: absolute; width: 1px; height: 1p
 #guard-all { background: var(--ink); color: var(--paper); }
 body.guarded #guard-all { background: var(--on); color: var(--on-ink); }
 #panel-security h2 { padding-top: 12px; color: var(--soft); font-size: 14px; font-weight: 500; }
-#panel-security .switch + h2 { padding-top: 24px; }
+#panel-security .about + h2 { padding-top: 24px; }
+.what { height: 22px; margin-left: 8px; padding: 0 9px; border-radius: 11px; background: var(--field); color: var(--soft); font-size: 12px; font-weight: 500; vertical-align: top; opacity: 0; transition: opacity .15s; }
+.switch:hover .what, .what:focus-visible, .what[aria-expanded=true] { opacity: 1; }
+.what:hover, .what[aria-expanded=true] { color: var(--ink); }
+@media (hover: none) { .what { opacity: 1; } }
+.about { margin-bottom: 16px; padding: 12px 14px; border-radius: 12px; background: var(--field); font-size: 14px; scroll-margin-bottom: 16px; }
+.switch:has(+ .about:not([hidden])) { border-bottom-color: transparent; }
 #incognito { justify-content: space-between; height: auto; min-height: 76px; padding: 0; border-bottom: 1px solid var(--line); text-align: left; }
 #incognito b { font-size: 16px; color: var(--bad); }
 #panel-security .open-allowed { border-bottom: 0; }

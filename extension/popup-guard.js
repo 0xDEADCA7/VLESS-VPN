@@ -50,6 +50,35 @@
     $("guard-" + name).addEventListener("change", (e) => change({ [name]: e.target.checked }));
   }
 
+  // «Что это?» видна при наведении на строку и раскрывает под ней подробное описание. Открыто одно за раз.
+  for (const name of NAMES) {
+    const input = $("guard-" + name), row = input.closest(".switch");
+    const title = row.querySelector("b"), hint = row.querySelector("small");
+    title.id = name + "-title";
+    hint.id ||= name + "-hint";
+    row.htmlFor = input.id; // иначе подпись относилась бы к кнопке и не включала защиту
+    input.setAttribute("aria-labelledby", title.id); // иначе в название попал бы текст кнопки
+    input.setAttribute("aria-describedby", hint.id);
+    const about = element("p", { className: "about", id: name + "-about", hidden: true });
+    about.dataset.t = name + "_about";
+    const what = element("button", { type: "button", className: "what" });
+    what.dataset.t = "what";
+    what.setAttribute("aria-controls", about.id);
+    what.setAttribute("aria-expanded", "false");
+    what.addEventListener("click", (e) => {
+      e.preventDefault(); // кнопка внутри подписи не должна переключать защиту
+      const open = about.hidden;
+      for (const el of document.querySelectorAll(".about")) el.hidden = true;
+      for (const el of document.querySelectorAll(".what")) el.setAttribute("aria-expanded", "false");
+      about.hidden = !open;
+      what.setAttribute("aria-expanded", String(open));
+      if (open) for (const el of [about, row]) el.scrollIntoView({ block: "nearest" });
+    });
+    langReady.then(() => { for (const el of [what, about]) el.textContent = t(el.dataset.t); });
+    title.after(what);
+    row.after(about);
+  }
+
   /* --- Исключения --- */
 
   async function renderAllowed() {
