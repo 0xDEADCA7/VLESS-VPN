@@ -107,10 +107,10 @@ try:
     check("конечный сайт и страница-прокладка не открывались", seen() == ["bit.ly/many", "clck.ru/2", "www.u.to/3", "vk.cc/4"], seen())
     shot("away-chain.png")
     got = click("bit.ly/trap")
-    check("логгер в конце цепочки: остановились перед ним", "IP-логгер" in got[0] and "iplogger.org" in got[5] and seen() == ["bit.ly/trap", "clck.ru/trap"], [got, seen()])
+    check("логгер в конце цепочки: остановились перед ним", "ловушка для IP" in got[0] and "iplogger.org" in got[5] and seen() == ["bit.ly/trap", "clck.ru/trap"], [got, seen()])
     shot("away-logger.png")
     got = click("iplogger.org/2abc")
-    check("прямая ссылка на логгер: запроса не было", "IP-логгер" in got[0] and seen() == [], [got, seen()])
+    check("прямая ссылка на логгер: запроса не было", "ловушка для IP" in got[0] and seen() == [], [got, seen()])
     page.js("document.getElementById('second').click()"); time.sleep(0.8)
     check("«Всё равно открыть» срабатывает", where() == "http://iplogger.org/2abc" and seen() == ["iplogger.org/2abc"], [where(), seen()])
     for link in ("bit.ly/loop", "bit.ly/cut"):
@@ -167,7 +167,7 @@ try:
     hidden = visit("c.test", '<img src="http://spy2.test/h.gif" style="display:none">')[0], visit("d.test", '<img src="http://spy2.test/h.gif">')[0]
     check("спрятанный тоже", hidden == (["spy2.test/h.gif"], []), hidden)
     normal = [visit(h, '<img src="http://cdn.test/dot.gif" style="width:80px;height:20px"><img src="http://cdn.shop.test/own.gif" width=1 height=1>')[0] for h in ("www.shop.test", "m.shop.test")]
-    check("растянутая точка и картинка своего сайта не трогаются", normal == [["cdn.test/dot.gif", "cdn.shop.test/own.gif"]] * 2, normal)
+    check("растянутая точка и картинка своего сайта не трогаются", [sorted(x) for x in normal] == [["cdn.shop.test/own.gif", "cdn.test/dot.gif"]] * 2, normal)
     time.sleep(1.2)
     stats = popup.js("chrome.storage.local.get('stats').then(s => Object.values(s.stats).at(-1))")
     check("посчитано без адресов", stats["loggers"] > 10 and not [h for h in stats["hosts"] if "evil" not in h], stats)

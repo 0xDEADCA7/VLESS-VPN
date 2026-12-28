@@ -67,7 +67,7 @@ try:
     page.go("http://i.test/", 0.5)
     page.js("new Promise(r => { const f = document.createElement('iframe'); f.onload = r; f.src = 'http://c.test/'; document.body.append(f) })")
     got = visit("d.test", AUDIO)
-    check("отпечаток звука замечен", len(got) == 1 and "звука" in got[0][1], got)
+    check("отпечаток звука замечен", len(got) == 1 and "по звуку" in got[0][1], got)
 
     got = visit("e.test", f"fetch('http://127.0.0.1:{PORT}/', {{mode: 'no-cors'}}).then(() => 1, () => fetch('http://192.168.77.1/', {{mode: 'no-cors'}}).then(() => 1, () => 0))")
     check("сканирование портов: одно сообщение", len(got) == 1 and got[0][0] == "Сайт сканирует порты" and "e.test" in got[0][1], got)
