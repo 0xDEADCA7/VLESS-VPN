@@ -40,30 +40,60 @@
   button:disabled { opacity: .6; cursor: default; }
   :focus-visible { outline: 3px solid light-dark(#1f45ff, #a9b8ff); outline-offset: 2px; }
   header :focus-visible { outline-color: #fff; }
-  section { padding: 34px 0 0; }
-  h2 { margin: 0; font-size: 21px; font-weight: 600; }
-  h2 small { margin-left: 8px; color: var(--soft); font-size: 15px; font-weight: 400; font-variant-numeric: tabular-nums; }
-  section > p { max-width: 70ch; margin: 4px 0 0; color: var(--soft); }
-  ul { margin: 12px 0 0; padding: 0; list-style: none; }
-  li { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr) 128px; gap: 4px 24px; padding: 12px 0; border-top: 1px solid var(--line); }
-  li b { font-weight: 600; }
-  li small { display: block; color: var(--soft); font-size: 14px; line-height: 1.4; }
-  .value { font-size: 15px; overflow-wrap: anywhere; }
-  .state { justify-self: end; font-size: 15px; font-weight: 600; text-align: right; }
-  .ok .state { color: var(--good); } .bad .state { color: var(--bad); } .warn .state { color: var(--warn); }
-  .info .state, .wait .state { color: var(--soft); font-weight: 400; }
-  body.problems li:is(.ok, .info, .wait) { display: none; }
-  .ask { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .progress { display: grid; gap: 6px; max-width: 560px; margin-bottom: 24px; font-size: 15px; font-variant-numeric: tabular-nums; }
+  progress { width: 100%; height: 8px; border: 0; border-radius: 4px; appearance: none; background: #ffffff40; overflow: hidden; }
+  progress::-webkit-progress-bar { background: #ffffff40; }
+  progress::-webkit-progress-value { background: #fff; transition: width .2s; }
+  progress::-moz-progress-bar { background: #fff; }
+
+  /* Раздел, внутри подразделы. И те и другие сворачиваются. */
+  summary { display: flex; align-items: center; gap: 12px; cursor: pointer; list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: ""; flex: none; width: 8px; height: 8px; margin: 0 4px; border: solid var(--soft); border-width: 0 2px 2px 0; transform: rotate(-45deg); transition: transform .15s; }
+  details[open] > summary::before { transform: rotate(45deg) translate(-2px, -2px); }
+  h2, h3 { flex: 1; margin: 0; }
+  .part { margin-top: 32px; }
+  .part > summary { padding: 6px 0; }
+  h2 { font: 600 22px/1.3 Unbounded, "Segoe UI", sans-serif; }
+  .group { margin-top: 10px; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  .group > summary { min-height: 56px; padding: 10px 18px 10px 14px; }
+  .group > summary:hover { background: var(--field); }
+  .group > summary:focus-visible { outline-offset: -3px; }
+  h3 { font-size: 17px; font-weight: 600; line-height: 1.35; }
+  .count { flex: none; min-width: 58px; text-align: right; color: var(--soft); font-size: 15px; font-variant-numeric: tabular-nums; }
+  .bar { flex: none; width: 90px; height: 8px; border-radius: 4px; background: linear-gradient(var(--good) 0 0) no-repeat 0 / var(--part, 0%) 100% var(--line); }
+  .about { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 24px; padding: 0 18px 14px; color: var(--soft); }
+  .about p { flex: 1 1 300px; max-width: 65ch; margin: 0; }
+
+  table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  th { padding: 8px 18px; background: var(--field); color: var(--soft); font-size: 14px; font-weight: 400; text-align: left; }
+  th:first-child { width: 34%; }
+  th:last-child { width: 158px; }
+  td { padding: 11px 18px; border-top: 1px solid var(--line); vertical-align: top; }
+  tr:first-child td { border-top: 0; }
+  td b { font-weight: 600; }
+  td small { display: block; color: var(--soft); font-size: 14px; line-height: 1.4; }
+  .value { font-size: 15px; overflow-wrap: anywhere; white-space: pre-line; }
+  .state span { display: inline-block; padding: 2px 12px; border-radius: 13px; background: var(--field); color: var(--soft); font-size: 14px; font-weight: 600; white-space: nowrap; }
+  .ok .state span { background: light-dark(#e2f4e8, #17351f); color: var(--good); }
+  .bad .state span { background: light-dark(#fdeae6, #45201a); color: var(--bad); }
+  .warn .state span { background: light-dark(#fdf0db, #3d2c12); color: var(--warn); }
+  .info .state span, .wait .state span { font-weight: 400; }
+  .problems :is(tr.ok, tr.info, tr.wait), .problems .calm { display: none; }
+  .ask { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
   .ask button { min-height: 32px; padding: 4px 14px; font-size: 14px; }
-  .run { margin-top: 14px; }
   footer { margin-top: 40px; padding: 24px 0 56px; border-top: 1px solid var(--line); color: var(--soft); }
   footer p { max-width: 70ch; margin: 0 0 8px; }
   #lab { position: absolute; left: -4000px; top: 0; width: 900px; }
   @media (max-width: 700px) {
     .wrap { padding: 0 16px; }
-    li { grid-template-columns: minmax(0, 1fr) auto; }
+    .bar, thead { display: none; }
+    tbody, td { display: block; }
+    tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 12px 14px; border-top: 1px solid var(--line); }
+    td { padding: 0; border: 0; }
     .value { grid-row: 2; grid-column: 1 / -1; }
   }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
 <body>
@@ -76,9 +106,14 @@
       <div class="score"><b id="score-print">…</b>признаков скрыто</div>
       <div class="score"><b id="score-ads">…</b>рекламы и трекеров остановлено</div>
     </div>
+    <div class="progress">
+      <progress id="progress" value="0" aria-labelledby="progress-text"></progress>
+      <span id="progress-text" role="status">Проверяю…</span>
+    </div>
     <div class="tools">
       <button class="main" id="again">Проверить ещё раз</button>
       <button id="problems" aria-pressed="false">Только проблемы</button>
+      <button id="fold">Развернуть всё</button>
       <button id="copy">Скопировать отчёт</button>
     </div>
   </div>
@@ -241,7 +276,7 @@ const drawing = [
     const { gpu } = seen.page ?? {};
     if (!gpu) return ok("Браузер не сообщает");
     const others = Object.keys(PLACE_NAMES).filter((name) => seen[name]?.gpu && seen[name].gpu !== gpu);
-    if (others.length) return warn(`На странице: ${gpu}. Через ${others.map((name) => PLACE_NAMES[name]).join(", ")}: ${seen[others[0]].gpu}`);
+    if (others.length) return warn(`На странице: ${gpu}\nЧерез ${others.map((name) => PLACE_NAMES[name]).join(", ")}: ${seen[others[0]].gpu}`);
     return { ...info(gpu, "Ответьте сами"), ask: ["Это ваша видеокарта или её серия?", [["Да", bad(gpu)], ["Нет", ok(`${gpu}, это не ваша`)]]] };
   }],
   ["Возможности видеокарты", "Предельные размеры и список расширений WebGL", async () => {
@@ -272,6 +307,9 @@ const drawing = [
     const noisy = [direct, copy].map((samples) => samples.some((v) => v !== 0.5));
     return noisy.every(Boolean) ? ok("Звук искажён") : noisy.some(Boolean) ? warn("Искажён только один из двух способов") : bad("Звук считается точно");
   }],
+];
+
+const fonts = [
   ["Шрифты по размеру текста", "Какие программы и языки установлены", async () => {
     const line = make("span", { textContent: SAMPLE }), box = make("div", {}, line);
     line.style.cssText = "font-size: 72px; white-space: nowrap"; lab.append(box);
@@ -329,16 +367,6 @@ const device = [
     const { quota } = await navigator.storage.estimate(), size = quota / 2 ** 30;
     return Number.isInteger(size) ? ok(`Круглое число: ${size} ГБ`) : bad(`${size.toFixed(2)} ГБ`);
   }],
-  ["Система и версия", "Подробности, которые Chrome отдаёт по запросу", async () => {
-    if (!navigator.userAgentData?.getHighEntropyValues) return ok("Браузер не сообщает");
-    const { platform, platformVersion, architecture, bitness, uaFullVersion } = await navigator.userAgentData.getHighEntropyValues(["platformVersion", "architecture", "bitness", "uaFullVersion"]);
-    return stable("system", [platform, platformVersion, architecture + bitness, uaFullVersion].join(", "));
-  }],
-  ["Браузер", "Отправляется каждому сайту", async () => {
-    await ready;
-    const other = Object.keys(PLACE_NAMES).find((name) => seen[name]?.agent && seen[name].agent !== seen.page.agent);
-    return other ? warn(`Через ${PLACE_NAMES[other]} другой ответ: ${seen[other].agent}`) : info(navigator.userAgent);
-  }],
   ["Батарея", "Заряд и время до разрядки", async () => {
     if (!navigator.getBattery) return ok("Недоступна");
     const { level, charging } = await navigator.getBattery();
@@ -359,6 +387,19 @@ const device = [
     if (!navigator.keyboard?.getLayoutMap) return ok("Недоступна");
     const map = await navigator.keyboard.getLayoutMap().catch(() => null);
     return map ? stable("keys", ["KeyQ", "KeyW", "KeyY", "KeyZ", "Semicolon", "Backquote"].map((k) => map.get(k)).join(" ")) : ok("Браузер отказал");
+  }],
+];
+
+const browser = [
+  ["Браузер", "Отправляется каждому сайту", async () => {
+    await ready;
+    const other = Object.keys(PLACE_NAMES).find((name) => seen[name]?.agent && seen[name].agent !== seen.page.agent);
+    return other ? warn(`Через ${PLACE_NAMES[other]} другой ответ: ${seen[other].agent}`) : info(navigator.userAgent);
+  }],
+  ["Система и версия", "Подробности, которые Chrome отдаёт по запросу", async () => {
+    if (!navigator.userAgentData?.getHighEntropyValues) return ok("Браузер не сообщает");
+    const { platform, platformVersion, architecture, bitness, uaFullVersion } = await navigator.userAgentData.getHighEntropyValues(["platformVersion", "architecture", "bitness", "uaFullVersion"]);
+    return stable("system", [platform, platformVersion, architecture + bitness, uaFullVersion].join(", "));
   }],
   ["Мышь, касания и вид", "Настройки доступности, тема, цвета экрана", async () => {
     const has = (q) => matchMedia(`(${q})`).matches;
@@ -429,17 +470,9 @@ const network = [
     const link = navigator.connection;
     return link?.effectiveType ? bad(`${link.effectiveType}, ${link.downlink} Мбит/с, отклик ${link.rtt} мс`) : ok("Недоступны");
   }],
-  ["Просьба не следить", "Сигнал Global Privacy Control", async () => (navigator.globalPrivacyControl ? ok("Отправляется", "Включена") : info("Не отправляется"))],
-  ["Метки в ссылках", "utm_source, fbclid, gclid, yclid и другие", async () => {
-    if (location.protocol === "file:") return info("Работает, только если открыть страницу через сервер");
-    const marks = ["utm_source", "utm_campaign", "fbclid", "gclid", "yclid", "msclkid", "mc_eid", "igshid"];
-    const answer = new Promise((done) => addEventListener("message", ({ data }) => { if (data?.marks) done(data.marks); }));
-    lab.append(make("iframe", { src: `${location.pathname}?marks=1&${marks.map((m) => m + "=x").join("&")}` }));
-    const text = await limit(answer, 5000);
-    if (!text) return info("Фрейм не ответил");
-    const left = marks.filter((m) => text.includes(m + "="));
-    return !left.length ? ok("Все удалены", "Удаляются") : left.length < marks.length ? warn(`Остались: ${left.join(", ")}`, "Частично") : bad("Все дошли до сайта", "Проходят");
-  }],
+];
+
+const follow = [
   ["Невидимые картинки 1×1", "Незнакомый адрес узнаёт ваш IP, когда браузер загружает точку", async () => {
     const url = (way) => `https://www.gstatic.com/webp/gallery/1.sm.webp?${way}${Math.random()}`;
     const image = (props, css = "") => { const el = make("img", props); el.style.cssText = css; return el; };
@@ -455,6 +488,17 @@ const network = [
     const passed = Object.keys(ways).filter((way) => ways[way].naturalWidth > 2);
     return !passed.length ? ok("Ни одна не загрузилась", "Остановлены") : passed.length < 4 ? warn(`Прошли: ${passed.join(", ")}`, "Частично") : bad("Все загрузились", "Проходят");
   }],
+  ["Метки в ссылках", "utm_source, fbclid, gclid, yclid и другие", async () => {
+    if (location.protocol === "file:") return info("Работает, только если открыть страницу через сервер");
+    const marks = ["utm_source", "utm_campaign", "fbclid", "gclid", "yclid", "msclkid", "mc_eid", "igshid"];
+    const answer = new Promise((done) => addEventListener("message", ({ data }) => { if (data?.marks) done(data.marks); }));
+    lab.append(make("iframe", { src: `${location.pathname}?marks=1&${marks.map((m) => m + "=x").join("&")}` }));
+    const text = await limit(answer, 5000);
+    if (!text) return info("Фрейм не ответил");
+    const left = marks.filter((m) => text.includes(m + "="));
+    return !left.length ? ok("Все удалены", "Удаляются") : left.length < marks.length ? warn(`Остались: ${left.join(", ")}`, "Частично") : bad("Все дошли до сайта", "Проходят");
+  }],
+  ["Просьба не следить", "Сигнал Global Privacy Control", async () => (navigator.globalPrivacyControl ? ok("Отправляется", "Включена") : info("Не отправляется"))],
 ];
 
 // Спрашивает внешнюю службу, поэтому только по кнопке.
@@ -531,7 +575,7 @@ const advert = (name, ...items) => [name, items.map(([way]) => WAY_NAMES[way]).f
   const loaded = hosts("loaded"), stopped = hosts("stopped");
   if (!loaded && !stopped) return info(`Не ответили: ${hosts("late")}`, "Нет ответа");
   if (!loaded) return ok(stopped, "Остановлено");
-  return stopped ? warn(`Прошло: ${loaded}. Остановлено: ${stopped}`, "Частично") : bad(loaded, "Проходит");
+  return stopped ? warn(`Прошло: ${loaded}\nОстановлено: ${stopped}`, "Частично") : bad(loaded, "Проходит");
 }];
 
 const banners = [
@@ -557,15 +601,18 @@ const trackers = [
   advert("Запись действий на странице", ["script", "https://static.hotjar.com/c/hotjar-1.js?sv=6"], ["request", "https://www.clarity.ms/tag/test"]),
   advert("Аналитика приложений", ["script", "https://cdn.mxpnl.com/libs/mixpanel-2-latest.min.js"], ["script", "https://cdn.amplitude.com/libs/amplitude-8.21.9-min.gz.js"]),
   advert("Измерение аудитории", ["script", "https://sb.scorecardresearch.com/beacon.js"], ["script", "https://static.cloudflareinsights.com/beacon.min.js"]),
+  advert("Готовые службы отпечатков", ["script", "https://fpnpmcdn.net/v3/test/loader_v3.8.6.js"], ["script", "https://cdn.jsdelivr.net/npm/@fingerprintjs/fingerprintjs@4/dist/fp.min.js"]),
+  advert("Сбор ошибок и нагрузки", ["script", "https://browser.sentry-cdn.com/7.0.0/bundle.min.js"], ["script", "https://js-agent.newrelic.com/nr-1216.min.js"]),
+  advert("Проверки на пользователях", ["script", "https://cdn.optimizely.com/js/1.js"]),
+];
+
+const social = [
   advert("Пиксель Facebook", ["script", "https://connect.facebook.net/en_US/fbevents.js"], ["request", "https://www.facebook.com/tr?id=1&ev=PageView&noscript=1"]),
   advert("Пиксель VK", ["image", "https://vk.com/rtrg?p=VK-RTRG-1"]),
   advert("Пиксель TikTok", ["script", "https://analytics.tiktok.com/i18n/pixel/events.js"]),
   advert("Пиксель X", ["script", "https://static.ads-twitter.com/uwt.js"]),
   advert("LinkedIn, Pinterest, Reddit, Snapchat", ["script", "https://snap.licdn.com/li.lms-analytics/insight.min.js"], ["script", "https://s.pinimg.com/ct/core.js"], ["script", "https://www.redditstatic.com/ads/pixel.js"], ["script", "https://sc-static.net/scevent.min.js"]),
   advert("Bing Ads", ["script", "https://bat.bing.com/bat.js"]),
-  advert("Готовые службы отпечатков", ["script", "https://fpnpmcdn.net/v3/test/loader_v3.8.6.js"], ["script", "https://cdn.jsdelivr.net/npm/@fingerprintjs/fingerprintjs@4/dist/fp.min.js"]),
-  advert("Сбор ошибок и нагрузки", ["script", "https://browser.sentry-cdn.com/7.0.0/bundle.min.js"], ["script", "https://js-agent.newrelic.com/nr-1216.min.js"]),
-  advert("Проверки на пользователях", ["script", "https://cdn.optimizely.com/js/1.js"]),
 ];
 
 // Блокировщик может прятать рекламу, которая уже есть на странице.
@@ -580,9 +627,12 @@ const hidden = (name, hint, html) => [name, hint, async () => {
 const cosmetic = [
   hidden("Рекламные блоки", "По названиям элементов страницы", '<ins class="adsbygoogle"></ins><div id="google_ads_iframe_1"></div><div class="ad-banner"></div><div id="ad-container"></div><div class="advertisement"></div><div id="yandex_rtb_R-A-1"></div>'),
   hidden("Рекомендации «вам понравится»", "Блоки Taboola, Outbrain и похожие", '<div id="taboola-below-article"></div><div class="OUTBRAIN"></div><div class="trc_rbox_container"></div><div id="mgid-container" class="mgbox"></div>'),
+];
+
+const annoying = [
   hidden("Окна про cookie", "OneTrust, Cookiebot и другие", '<div id="onetrust-banner-sdk"></div><div id="CybotCookiebotDialog"></div><div class="cc-window cc-banner"></div><div id="cookie-notice"></div>'),
-  hidden("Просьбы отключить блокировщик", "", '<div class="fc-ab-root"></div><div id="adblock-notice"></div><div class="adblock-modal"></div>'),
   advert("Службы окон про cookie", ["script", "https://cdn.cookielaw.org/scripttemplates/otSDKStub.js"], ["script", "https://consent.cookiebot.com/uc.js"], ["script", "https://cdn.privacy-mgmt.com/unified/wrapperMessagingWithoutDetection.js"]),
+  hidden("Просьбы отключить блокировщик", "", '<div class="fc-ab-root"></div><div id="adblock-notice"></div><div class="adblock-modal"></div>'),
   advert("Поиск блокировщика от Google", ["script", "https://fundingchoicesmessages.google.com/i/pub-1"]),
   advert("Рассылка уведомлений", ["script", "https://cdn.onesignal.com/sdks/OneSignalSDK.js"], ["script", "https://cdn.pushwoosh.com/webpush/v3/pushwoosh-web-notifications.js"]),
   advert("Окна чатов", ["script", "https://widget.intercom.io/widget/test"], ["script", "https://code.jivosite.com/widget.js"]),
@@ -634,61 +684,104 @@ const danger = [
 
 /* ---------- Показ ---------- */
 
-const GROUPS = [
-  ["Рисование, звук и шрифты", "По этим мелочам вас узнают без cookie.", drawing, "print"],
-  ["Устройство", "Что сайт узнаёт о компьютере без разрешения.", device, "print"],
-  ["Сеть и местоположение", "", network, "print"],
-  ["Утечка DNS", "Проверка обращается к службе bash.ws.", dns, "print", "Проверить DNS"],
-  ["Узнаваемость", "", traces, "print"],
-  ["Рекламные сети", "", banners, "ads"],
-  ["Трекеры и счётчики", "", trackers, "ads"],
-  ["Реклама и окна на самой странице", "", cosmetic, "ads"],
-  ["Навязчивое поведение", "", behavior, "ads"],
-  ["Окна по нажатию", "На мгновение откроются пустые окна.", click, "ads", "Проверить окна"],
-  ["Адреса, на которые ругается антивирус", "Майнеры и сети всплывающих окон. Код не запускается, но антивирус может показать предупреждение.", danger, "ads", "Проверить опасные"],
+// Раздел: название, чей счёт, подразделы. Подраздел: название, пояснение, проверки, кнопка, если сам не запускается.
+const PARTS = [
+  ["Отпечатки и слежка", "print", [
+    ["Рисование и звук", "По мелким отличиям в картинке и звуке вас узнают без cookie.", drawing],
+    ["Шрифты и текст", "Набор шрифтов выдаёт систему, языки и установленные программы.", fonts],
+    ["Компьютер", "Что сайт узнаёт об устройстве без разрешения.", device],
+    ["Браузер и система", "", browser],
+    ["Адрес и местоположение", "", network],
+    ["Слежка на страницах", "", follow],
+    ["DNS", "Проверка обращается к службе bash.ws.", dns, "Проверить DNS"],
+    ["Узнаваемость", "", traces],
+  ]],
+  ["Реклама и трекеры", "ads", [
+    ["Рекламные сети", "", banners],
+    ["Счётчики и аналитика", "", trackers],
+    ["Пиксели соцсетей", "Сообщают соцсети, какие сайты вы открываете.", social],
+    ["Реклама на самой странице", "Блоки, которые сайт показывает сам, без запроса к рекламной сети.", cosmetic],
+    ["Окна про cookie, чаты, уведомления", "", annoying],
+    ["Навязчивое поведение", "", behavior],
+    ["Окна по нажатию", "На мгновение откроются пустые окна.", click, "Проверить окна"],
+    ["Опасные адреса", "Майнеры и сети всплывающих окон. Код не запускается, но антивирус может показать предупреждение.", danger, "Проверить опасные"],
+  ]],
 ];
-const jobs = [];
+const jobs = [], groups = [];
+const RATED = ["ok", "bad", "warn"];
 
 function show(job, { kind, value, state, ask, secret }) {
   Object.assign(job, { kind, value, state, secret });
+  const [, valueCell, stateCell] = job.row.cells;
   job.row.className = kind;
-  job.row.querySelector(".value").textContent = value;
-  job.row.querySelector(".state").textContent = state;
+  valueCell.textContent = value;
+  stateCell.firstChild.textContent = state;
   if (ask) {
     const [question, answers] = ask;
-    job.row.querySelector(".value").append(make("div", { className: "ask" }, question, ...answers.map(([text, result]) => make("button", { textContent: text, onclick: () => show(job, result) }))));
+    valueCell.append(make("div", { className: "ask" }, question, ...answers.map(([text, result]) => make("button", { textContent: text, onclick: () => show(job, result) }))));
   }
   count();
 }
 
 function count() {
-  for (const part of ["print", "ads"]) {
-    const rated = jobs.filter((job) => job.part === part && ["ok", "bad", "warn"].includes(job.kind));
-    $("score-" + part).textContent = rated.length ? `${rated.filter((job) => job.kind === "ok").length} из ${rated.length}` : "…";
+  const tally = (list) => { const rated = list.filter((job) => RATED.includes(job.kind)); return [rated.filter((job) => job.kind === "ok").length, rated.length]; };
+  for (const [, part] of PARTS) {
+    const [good, all] = tally(jobs.filter((job) => job.part === part));
+    $("score-" + part).textContent = all ? `${good} из ${all}` : "…";
   }
-  for (const [title, , tests] of GROUPS) {
-    const rated = jobs.filter((job) => job.group === tests && ["ok", "bad", "warn"].includes(job.kind));
-    document.querySelector(`[data-group="${title}"] h2 small`).textContent = rated.length ? `${rated.filter((job) => job.kind === "ok").length} из ${rated.length}` : "";
+  for (const { tests, box, bar, text } of groups) {
+    const [good, all] = tally(jobs.filter((job) => job.group === tests));
+    const own = jobs.filter((job) => job.group === tests);
+    bar.hidden = !all;
+    bar.style.setProperty("--part", `${100 * good / all}%`);
+    text.textContent = all ? `${good} из ${all}` : own.some((job) => job.kind) ? "без оценки" : own[0].auto ? "" : "не проверено";
+    box.classList.toggle("calm", good === all);
   }
+  const auto = jobs.filter((job) => job.auto), ready = auto.filter((job) => job.kind).length;
+  Object.assign($("progress"), { max: auto.length, value: ready });
+  $("progress-text").textContent = ready < auto.length ? `Проверено ${ready} из ${auto.length}` : "Проверка закончена";
 }
 
 const start = (job) => (job.done = limit(Promise.resolve().then(job.run), 20000, info("Нет ответа")).catch((e) => info(`Не получилось: ${e.message}`)).then((result) => show(job, result)));
 
-for (const [title, about, tests, part, button] of GROUPS) {
-  const list = make("ul"), section = make("section", {}, make("h2", {}, title, make("small")), ...(about ? [make("p", { textContent: about })] : []));
-  section.dataset.group = title;
-  const own = tests.map(([name, hint, run]) => {
-    const row = make("li", { className: "wait" }, make("div", {}, make("b", { textContent: name }), ...(hint ? [make("small", { textContent: hint })] : [])),
-      make("div", { className: "value" }), make("div", { className: "state", textContent: button ? "Не проверено" : "Проверяю…" }));
-    list.append(row);
-    const job = { name, run, row, part, title, group: tests, auto: !button };
-    jobs.push(job);
-    return job;
+// Что было развёрнуто, помним до следующего захода. Сначала открыты разделы, подразделы свёрнуты.
+const folds = JSON.parse(localStorage.checkFolds ?? "{}");
+function fold(name, open, ...content) {
+  const box = make("details", { open: folds[name] ?? open }, ...content);
+  box.addEventListener("toggle", () => {
+    if (!document.body.classList.contains("problems")) { folds[name] = box.open; localStorage.checkFolds = JSON.stringify(folds); }
+    showFold();
   });
-  if (button) section.append(make("button", { className: "run", textContent: button, onclick: async ({ target }) => { target.disabled = true; await Promise.all(own.map(start)); target.disabled = false; } }));
-  section.append(list);
-  $("groups").append(section);
+  return box;
 }
+const showFold = () => { $("fold").textContent = groups.some(({ box }) => !box.open) ? "Развернуть всё" : "Свернуть всё"; };
+
+for (const [partTitle, part, children] of PARTS) {
+  const boxes = children.map(([title, about, tests, button]) => {
+    const body = make("tbody");
+    const own = tests.map(([name, hint, run]) => {
+      const row = make("tr", { className: "wait" }, make("td", {}, make("b", { textContent: name }), ...(hint ? [make("small", { textContent: hint })] : [])),
+        make("td", { className: "value" }), make("td", { className: "state" }, make("span", { textContent: button ? "Не проверено" : "Проверяю…" })));
+      body.append(row);
+      const job = { name, run, row, part, group: tests, auto: !button };
+      jobs.push(job);
+      return job;
+    });
+    const go = button && make("button", { textContent: button, onclick: async () => { go.disabled = true; await Promise.all(own.map(start)); go.disabled = false; } });
+    const bar = make("span", { className: "bar", hidden: true }), text = make("span", { className: "count" });
+    const box = fold(title, false, make("summary", {}, make("h3", { textContent: title }), bar, text),
+      ...(about || go ? [make("div", { className: "about" }, make("p", { textContent: about }), ...(go ? [go] : []))] : []),
+      make("table", {}, make("thead", {}, make("tr", {}, ...["Проверка", "Результат", "Итог"].map((name) => make("th", { textContent: name, scope: "col" })))), body));
+    box.classList.add("group");
+    groups.push({ title, tests, box, bar, text });
+    return box;
+  });
+  const box = fold(partTitle, true, make("summary", {}, make("h2", { textContent: partTitle })), ...boxes);
+  box.classList.add("part");
+  $("groups").append(box);
+}
+showFold();
+count();
 
 $("from-disk").hidden = location.protocol !== "file:";
 for (const job of jobs) if (job.auto) start(job);
@@ -697,10 +790,18 @@ Promise.all(jobs.filter((job) => job.auto).map((job) => job.done)).then(() => {
   document.documentElement.dataset.done = "";
 });
 
+$("fold").addEventListener("click", () => {
+  const open = groups.some(({ box }) => !box.open);
+  for (const box of document.querySelectorAll("#groups details")) box.open = open || box.classList.contains("part");
+});
 $("again").addEventListener("click", () => location.reload());
-$("problems").addEventListener("click", ({ target }) => target.setAttribute("aria-pressed", document.body.classList.toggle("problems")));
+$("problems").addEventListener("click", ({ target }) => {
+  const on = document.body.classList.toggle("problems");
+  target.setAttribute("aria-pressed", on);
+  for (const { title, box } of groups) box.open = on || (folds[title] ?? false);
+});
 $("copy").addEventListener("click", async ({ target }) => {
-  const lines = GROUPS.flatMap(([title, , tests]) => ["", title, ...jobs.filter((job) => job.group === tests).map((job) => `${job.state ?? "Не проверено"}: ${job.name}${job.value && !job.secret ? ` (${job.value})` : ""}`)]);
+  const lines = groups.flatMap(({ title, tests }) => ["", title, ...jobs.filter((job) => job.group === tests).map((job) => `${job.state ?? "Не проверено"}: ${job.name}${job.value && !job.secret ? ` (${job.value.replaceAll("\n", ". ")})` : ""}`)]);
   const text = [`Признаков скрыто: ${$("score-print").textContent}`, `Рекламы остановлено: ${$("score-ads").textContent}`, ...lines].join("\n");
   const done = await navigator.clipboard.writeText(text).then(() => true, () => false);
   target.textContent = done ? "Скопировано" : "Не удалось скопировать";
