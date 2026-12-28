@@ -1,158 +1,164 @@
 <p align="center">
-  <img src="docs/images/banner.png" alt="VLESS VPN: VPN, блокировка рекламы и защита от слежки в одном расширении для браузера">
+  <img src="docs/images/banner.png" alt="VLESS VPN: VPN, ad blocking and tracking protection in a single browser extension">
 </p>
 
 <p align="center">
-  <a href="https://github.com/0xDEADCA7/VLESS-VPN/releases/latest"><img src="https://img.shields.io/github/v/release/0xDEADCA7/VLESS-VPN?style=flat-square&label=%D0%B2%D0%B5%D1%80%D1%81%D0%B8%D1%8F&color=1f45ff" alt="Последняя версия"></a>
-  <a href="https://github.com/0xDEADCA7/VLESS-VPN/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/0xDEADCA7/VLESS-VPN/build.yml?branch=main&style=flat-square&label=%D1%81%D0%B1%D0%BE%D1%80%D0%BA%D0%B0" alt="Состояние сборки"></a>
-  <img src="https://img.shields.io/badge/Windows%20%7C%20Linux-5a6072?style=flat-square" alt="Windows и Linux">
-  <img src="https://img.shields.io/badge/Chrome%20%7C%20Edge%20%7C%20Brave%20%7C%20Firefox-5a6072?style=flat-square" alt="Chrome, Edge, Brave и Firefox">
+  <a href="https://github.com/0xDEADCA7/VLESS-VPN/releases/latest"><img src="https://img.shields.io/github/v/release/0xDEADCA7/VLESS-VPN?style=flat-square&label=version&color=1f45ff" alt="Latest version"></a>
+  <a href="https://github.com/0xDEADCA7/VLESS-VPN/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/0xDEADCA7/VLESS-VPN/build.yml?branch=main&style=flat-square&label=build" alt="Build status"></a>
+  <img src="https://img.shields.io/badge/Windows%20%7C%20Linux-5a6072?style=flat-square" alt="Windows and Linux">
+  <img src="https://img.shields.io/badge/Chrome%20%7C%20Edge%20%7C%20Brave%20%7C%20Firefox-5a6072?style=flat-square" alt="Chrome, Edge, Brave and Firefox">
 </p>
 
+<p align="center"><b>English</b> · <a href="README.ru.md">Русский</a></p>
+
 <p align="center">
-  <a href="#скачать">Скачать</a> ·
-  <a href="#быстрый-старт">Быстрый старт</a> ·
-  <a href="#возможности">Возможности</a> ·
-  <a href="#как-это-работает">Как это работает</a> ·
-  <a href="#документация">Документация</a>
+  <a href="#download">Download</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#documentation">Documentation</a>
 </p>
 
 ---
 
-**VLESS VPN** направляет трафик браузера через ваш сервер, блокирует рекламу и мешает
-сайтам узнавать ваш IP и снимать отпечаток браузера. Работает на [Xray](https://github.com/XTLS/Xray-core),
-не требует прав администратора и не затрагивает остальные программы.
+**VLESS VPN** routes browser traffic through your server, blocks ads, and makes it harder for websites to learn
+your IP address or fingerprint your browser. It is powered by [Xray](https://github.com/XTLS/Xray-core), needs no
+administrator rights, and leaves other programs untouched.
 
 > [!NOTE]
-> Серверов в проекте нет. Понадобится ссылка на сервер: свой или от провайдера VPN.
+> No servers are included. You need a server link: your own or one from a VPN provider.
 
-## Скачать
+## Download
 
-| Система | Файл |
+| System | File |
 |---|---|
-| Windows 10 и 11 | [VLESS-VPN-Setup.exe](https://github.com/0xDEADCA7/VLESS-VPN/releases/latest/download/VLESS-VPN-Setup.exe) |
+| Windows 10 and 11 | [VLESS-VPN-Setup.exe](https://github.com/0xDEADCA7/VLESS-VPN/releases/latest/download/VLESS-VPN-Setup.exe) |
 | Linux x64 | [VLESS-VPN-x86_64.AppImage](https://github.com/0xDEADCA7/VLESS-VPN/releases/latest/download/VLESS-VPN-x86_64.AppImage) |
 | Linux arm64 | [VLESS-VPN-aarch64.AppImage](https://github.com/0xDEADCA7/VLESS-VPN/releases/latest/download/VLESS-VPN-aarch64.AppImage) |
 
-Расширение, ретранслятор команд и Xray уже внутри. Прошлые версии и контрольные суммы: [Releases](https://github.com/0xDEADCA7/VLESS-VPN/releases).
+The extension, the command relay, and Xray are bundled. Older versions and checksums are in [Releases](https://github.com/0xDEADCA7/VLESS-VPN/releases).
 
-## Быстрый старт
+## Quick start
 
-1. **Запустите файл.** В Windows нажмите «Установить», в Linux сначала разрешите выполнение: `chmod +x VLESS-VPN-*.AppImage`.
-2. **Подключите расширение.** На странице `chrome://extensions` включите «Режим разработчика», нажмите
-   «Загрузить распакованное расширение» и выберите папку, которую показал установщик.
-3. **Добавьте сервер.** Вставьте ссылку в окне расширения и нажмите круглую кнопку.
+1. **Run the file.** On Windows, click «Установить» (Install). On Linux, make it executable first: `chmod +x VLESS-VPN-*.AppImage`.
+2. **Load the extension.** Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, and
+   select the folder shown by the installer.
+3. **Add a server.** Paste the link into the extension window and press the round button.
+
+The installer is currently in Russian only. The extension itself is available in English and Russian.
 
 <details>
 <summary><b>Firefox</b></summary>
 
-Шаги 1 и 3 такие же. Вместо шага 2 откройте `about:debugging#/runtime/this-firefox`, нажмите «Загрузить
-временное дополнение» и выберите файл, который показал установщик на вкладке «Firefox».
+Steps 1 and 3 are the same. Instead of step 2, open `about:debugging#/runtime/this-firefox`, click **Load Temporary
+Add-on**, and select the file shown on the installer's Firefox tab.
 
-Расширение не подписано Mozilla, поэтому обычный Firefox удаляет его при перезапуске вместе с
-серверами. Как установить навсегда: [инструкция](docs/install.md#firefox).
+The extension is not signed by Mozilla, so regular Firefox removes it on restart, along with your servers.
+[Permanent installation](docs/install.md#firefox) (in Russian).
 
 </details>
 
 <details>
-<summary><b>Windows предупреждает о неизвестном издателе</b></summary>
+<summary><b>Windows warns about an unknown publisher</b></summary>
 
-У файла нет платной цифровой подписи. Нажмите «Подробнее», затем «Выполнить в любом случае».
-Файл собирает [GitHub Actions](https://github.com/0xDEADCA7/VLESS-VPN/actions) из кода этого репозитория,
-контрольная сумма лежит рядом с ним в Releases.
+The file has no paid code-signing certificate. Click **More info**, then **Run anyway**. It is built by
+[GitHub Actions](https://github.com/0xDEADCA7/VLESS-VPN/actions) from the code in this repository, and its checksum is
+published next to it in Releases.
 
 </details>
 
-## Возможности
+## Features
 
 <table>
   <tr>
     <th width="33%">VPN</th>
-    <th width="33%">Блокировка</th>
-    <th width="33%">Безопасность</th>
+    <th width="33%">Blocking</th>
+    <th width="33%">Security</th>
   </tr>
   <tr>
-    <td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/vpn-dark.png"><img src="docs/images/vpn.png" alt="Вкладка VPN: подключение и список серверов"></picture></td>
-    <td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/blocking-dark.png"><img src="docs/images/blocking.png" alt="Вкладка «Блокировка»: статистика и списки"></picture></td>
-    <td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/security-dark.png"><img src="docs/images/security.png" alt="Вкладка «Безопасность»: переключатели защиты"></picture></td>
+    <td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/vpn-dark.png"><img src="docs/images/vpn.png" alt="VPN tab: connection and server list"></picture></td>
+    <td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/blocking-dark.png"><img src="docs/images/blocking.png" alt="Blocking tab: statistics and lists"></picture></td>
+    <td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/security-dark.png"><img src="docs/images/security.png" alt="Security tab: protection switches"></picture></td>
   </tr>
 </table>
 
 **VPN**
-- Весь браузер, все сайты кроме выбранных или только выбранные
-- Список серверов со страной и задержкой, переключение одним нажатием
-- При обрыве связи сайты не открываются в обход VPN
-- Обход блокировок без сервера: работает не у всех провайдеров, IP не скрывает
+- The whole browser, all sites except selected ones, or selected sites only
+- Server list with country and latency, one-click switching
+- If the connection drops, sites stop loading instead of bypassing the VPN
+- Bypassing blocks without a server: does not work with every provider and does not hide your IP
 
-**Блокировка**
-- Реклама, трекеры, вредоносные и мошеннические сайты по спискам [HaGeZi](https://github.com/hagezi/dns-blocklists)
-- Собственный список по ссылке, исключения для отдельных сайтов, статистика за неделю
+**Blocking**
+- Ads, trackers, malware, and scam sites, based on [HaGeZi](https://github.com/hagezi/dns-blocklists) lists
+- Your own list by URL, per-site exceptions, weekly statistics
 
-**Безопасность**
-- **IP-адрес:** утечка через WebRTC, IP-логгеры, невидимые пиксели
-- **Отпечаток браузера:** Canvas, WebGL, видеокарта, звук, часовой пояс
-- **Отслеживание:** сторонние cookie, метки в ссылках
-- **Компьютер:** сканирование портов и локальной сети, скрытый майнинг
-- **Короткие ссылки:** конечный адрес виден до перехода, даже через цепочку сокращений
+**Security**
+- **IP address:** WebRTC leaks, IP loggers, invisible pixels
+- **Browser fingerprint:** Canvas, WebGL, graphics card, audio, time zone
+- **Tracking:** third-party cookies, tracking parameters in links
+- **Computer:** port and local network scanning, hidden mining
+- **Short links:** see the final address before you visit it, even through a chain of shorteners
 
-**Интерфейс**
-- Светлая, тёмная и терминальная темы, русский и английский языки
-- Уведомления об обрыве VPN и о действиях сайтов
-- Обновления с GitHub, при желании автоматические
+**Interface**
+- Light, dark, and terminal themes, English and Russian
+- Notifications when the VPN drops or a site does something suspicious
+- Updates from GitHub, automatic if you choose
 
-### Протоколы
+### Protocols
 
-| Протокол | Транспорт и защита |
+| Protocol | Transport and security |
 |---|---|
-| VLESS, Trojan | TCP, WebSocket, gRPC, HTTPUpgrade, XHTTP; Reality или TLS |
-| Hysteria 2 | QUIC, маскировка salamander |
-| Shadowsocks | AES-GCM, ChaCha20, шифры 2022 |
-| SOCKS5, HTTP, HTTPS | Обычные прокси. SOCKS5 и HTTP трафик не шифруют |
+| VLESS, Trojan | TCP, WebSocket, gRPC, HTTPUpgrade, XHTTP; Reality or TLS |
+| Hysteria 2 | QUIC, salamander obfuscation |
+| Shadowsocks | AES-GCM, ChaCha20, 2022 ciphers |
+| SOCKS5, HTTP, HTTPS | Plain proxies. SOCKS5 and HTTP do not encrypt traffic |
 
-Форматы ссылок и ограничения: [docs/protocols.md](docs/protocols.md).
+Link formats and limitations: [docs/protocols.md](docs/protocols.md) (in Russian).
 
-## Как это работает
+## How it works
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/scheme-dark.png">
-  <img src="docs/images/scheme.png" alt="Управление: расширение, ретранслятор команд, Xray. Трафик: браузер, Xray, VPN-сервер, сайты.">
+  <img src="docs/images/scheme.png" alt="Control: extension, command relay, Xray. Traffic: browser, Xray, VPN server, websites.">
 </picture>
 
-Подключение к серверу держит [Xray](https://github.com/XTLS/Xray-core): сам браузер не поддерживает VLESS, Trojan и
-Hysteria 2. Запускать программы расширениям запрещено, поэтому Xray запускает и останавливает
-ретранслятор команд, небольшая программа на Rust.
+The server connection is handled by [Xray](https://github.com/XTLS/Xray-core), because browsers do not support VLESS,
+Trojan, or Hysteria 2. Extensions are not allowed to launch programs, so Xray is started and stopped by the command
+relay, a small Rust program.
 
-1. Расширение передаёт ретранслятору ссылку на сервер через Native Messaging.
-2. Ретранслятор собирает из ссылки конфигурацию и запускает с ней Xray. Конфигурация передаётся через stdin и
-   не записывается на диск. Xray открывает прокси на `127.0.0.1` со случайным портом и паролем.
-3. Расширение прописывает этот прокси в браузере: HTTP в Chrome, SOCKS5 в Firefox. Дальше трафик идёт из браузера
-   прямо в Xray, минуя расширение и ретранслятор.
-4. Xray отправляет трафик на сервер по протоколу из ссылки, а сервер обращается к сайтам.
+1. The extension sends the server link to the relay over Native Messaging.
+2. The relay builds a configuration from the link and starts Xray with it. The configuration is passed through stdin
+   and is never written to disk. Xray opens a proxy on `127.0.0.1` with a random port and password.
+3. The extension sets this proxy in the browser: HTTP in Chrome, SOCKS5 in Firefox. From then on, traffic goes from the
+   browser straight to Xray, bypassing the extension and the relay.
+4. Xray sends the traffic to the server using the protocol from the link, and the server connects to websites.
 
-При отключении VPN расширение убирает прокси, а ретранслятор завершает Xray.
+When you turn the VPN off, the extension removes the proxy and the relay shuts Xray down.
 
-## Ограничения
+## Limitations
 
-- Через VPN идёт только браузер, а не вся система.
-- Окна инкогнито идут мимо VPN, пока расширению не разрешена работа в них.
-- Ссылки на серверы хранятся в профиле браузера без шифрования.
-- Защита от отпечатков снижает узнаваемость, но не заменяет Tor Browser.
+- Only the browser goes through the VPN, not the whole system.
+- Incognito windows bypass the VPN until you allow the extension to run in them.
+- Server links are stored in the browser profile without encryption.
+- Fingerprint protection makes you harder to recognize, but does not replace Tor Browser.
 
-Проект не собирает данные и не имеет своих серверов.
+The project collects no data and runs no servers of its own.
 
-## Документация
+## Documentation
 
-| Раздел | О чём |
+The guides are currently in Russian.
+
+| Guide | Contents |
 |---|---|
-| [Установка](docs/install.md) | Windows, Linux, Firefox, обновление, удаление, решение проблем |
-| [Использование](docs/usage.md) | Все функции и настройки |
-| [Протоколы](docs/protocols.md) | Форматы ссылок |
-| [Разработка](docs/development.md) | Устройство, сборка, проверки, выпуск версий |
+| [Installation](docs/install.md) | Windows, Linux, Firefox, updating, removal, troubleshooting |
+| [Usage](docs/usage.md) | All features and settings |
+| [Protocols](docs/protocols.md) | Link formats |
+| [Development](docs/development.md) | Architecture, building, tests, releases |
 
-## Сборка
+## Building
 
-Нужны [Rust](https://rustup.rs) и Python 3.8 или новее. Для Linux ещё `musl-tools` и `squashfs-tools`,
-[подробнее](docs/development.md#сборка).
+You need [Rust](https://rustup.rs) and Python 3.8 or newer. On Linux, also `musl-tools`, `squashfs-tools`, and the
+musl target for Rust, for example `rustup target add x86_64-unknown-linux-musl`.
 
 ```sh
 git clone https://github.com/0xDEADCA7/VLESS-VPN.git
@@ -160,13 +166,13 @@ cd VLESS-VPN
 python build.py
 ```
 
-Готовые файлы появятся в папке `dist`. Каждое изменение собирается и проверяется в Windows и Linux.
+The results appear in the `dist` folder. Every change is built and tested on Windows and Linux.
 
-## Обратная связь
+## Feedback
 
-Ошибки и предложения: [Issues](https://github.com/0xDEADCA7/VLESS-VPN/issues). Перед отправкой уберите из
-текста и снимков ссылки на серверы и содержимое `xray.log`: в них пароли и адреса сайтов.
+Report bugs and suggest ideas in [Issues](https://github.com/0xDEADCA7/VLESS-VPN/issues). Before posting, remove server
+links and `xray.log` contents from text and screenshots: they contain passwords and website addresses.
 
-## Лицензии
+## Licenses
 
-Сторонние компоненты и их лицензии: [THIRD_PARTY.md](THIRD_PARTY.md).
+Third-party components and their licenses: [THIRD_PARTY.md](THIRD_PARTY.md).
