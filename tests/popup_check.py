@@ -160,6 +160,8 @@ try:
         opened = popup.js("[...document.querySelectorAll('.what')].map(b => { b.click(); const open = [...document.querySelectorAll('.about')].filter(p => !p.hidden); return open.length == 1 && b.closest('.switch').nextElementSibling == open[0] && open[0].textContent.length > 60 && b.offsetTop - b.previousElementSibling.offsetTop < 8 })")
         time.sleep(0.3)
         check(f"{lang}: «Что это?» раскрывает описание и не трогает переключатели", opened == [True] * 11 and before == popup.js("[...document.querySelectorAll('#panel-security input')].map(x => x.checked).join()"), opened)
+        opened = popup.js("(() => { const was = chrome.tabs.create; let url; chrome.tabs.create = (tab) => { url = tab.url }; document.getElementById('check-browser').click(); chrome.tabs.create = was; return url })()")
+        check(f"{lang}: «Проверить браузер» открывает страницу на своём языке", opened == "https://0xdeadca7.github.io/VLESS-VPN/" + ("check.ru.html" if lang == "ru" else "check.html"))
         check(f"{lang}: нажатие на строку включает защиту", popup.js("[...document.querySelectorAll('#panel-security .switch')].every(row => row.control === row.querySelector('input'))"))
         popup.js("document.querySelectorAll('.what')[2].click()"); snap(f"security-about-{lang}")
         popup.js("document.querySelectorAll('.what')[2].click()")

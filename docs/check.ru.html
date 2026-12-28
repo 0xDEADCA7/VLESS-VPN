@@ -9,11 +9,11 @@
   if (location.search.includes("marks=1")) { parent.postMessage({ marks: location.search }, "*"); document.documentElement.hidden = true; throw new Error("только проверка меток"); }
 </script>
 <style>
-  /* Шрифты расширения: рядом с проектом или на сервере предпросмотра. Не нашлись: системный. */
-  @font-face { font-family: "Golos Text"; font-weight: 400 600; src: url(../extension/fonts/golos-latin.woff2), url(fonts/golos-latin.woff2); }
-  @font-face { font-family: "Golos Text"; font-weight: 400 600; src: url(../extension/fonts/golos-cyrillic.woff2), url(fonts/golos-cyrillic.woff2); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+2116; }
-  @font-face { font-family: Unbounded; font-weight: 600; src: url(../extension/fonts/unbounded-latin.woff2), url(fonts/unbounded-latin.woff2); }
-  @font-face { font-family: Unbounded; font-weight: 600; src: url(../extension/fonts/unbounded-cyrillic.woff2), url(fonts/unbounded-cyrillic.woff2); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+2116; }
+  /* Шрифты расширения: на сайте и на сервере предпросмотра они рядом, в проекте в соседней папке. Не нашлись: системный. */
+  @font-face { font-family: "Golos Text"; font-weight: 400 600; src: url(fonts/golos-latin.woff2), url(../extension/fonts/golos-latin.woff2); }
+  @font-face { font-family: "Golos Text"; font-weight: 400 600; src: url(fonts/golos-cyrillic.woff2), url(../extension/fonts/golos-cyrillic.woff2); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+2116; }
+  @font-face { font-family: Unbounded; font-weight: 600; src: url(fonts/unbounded-latin.woff2), url(../extension/fonts/unbounded-latin.woff2); }
+  @font-face { font-family: Unbounded; font-weight: 600; src: url(fonts/unbounded-cyrillic.woff2), url(../extension/fonts/unbounded-cyrillic.woff2); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+2116; }
   :root {
     color-scheme: light dark;
     --paper: light-dark(#ffffff, #171a24); --ink: light-dark(#14161f, #f2f3f8); --soft: light-dark(#5a6072, #a9afc2);

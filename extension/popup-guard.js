@@ -70,6 +70,11 @@
     row.after(about);
   }
 
+  // Страница проверки: видно, что на самом деле получают сайты. Публикуется из docs, см. pages.yml.
+  $("check-browser").addEventListener("click", () => {
+    chrome.tabs.create({ url: "https://0xdeadca7.github.io/VLESS-VPN/" + (lang === "ru" ? "check.ru.html" : "check.html") });
+  });
+
   /* --- Исключения --- */
 
   async function renderAllowed() {

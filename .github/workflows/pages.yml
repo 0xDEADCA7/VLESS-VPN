@@ -1,0 +1,37 @@
+# Публикует страницу проверки браузера на GitHub Pages: https://0xdeadca7.github.io/VLESS-VPN/
+# Один раз нужно включить: Settings -> Pages -> Source -> GitHub Actions.
+name: Сайт
+
+on:
+  push:
+    branches: [main]
+    paths: ["docs/check*", "docs/translate.py", "extension/fonts/**", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+concurrency: pages
+
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Собрать папку сайта
+        run: |
+          python3 docs/translate.py --check
+          mkdir -p site/fonts
+          cp docs/check*.html docs/check-worker.js site/
+          cp docs/check.html site/index.html
+          cp extension/fonts/* site/fonts/
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: publish
+        uses: actions/deploy-pages@v5

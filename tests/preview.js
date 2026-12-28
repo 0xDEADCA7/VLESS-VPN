@@ -116,7 +116,7 @@ window.chrome = {
     reload: () => location.reload(),
     sendMessage: async (message) => { await demo[message.cmd](message); return { ok: true }; },
   },
-  tabs: { query: async () => [{ id: 1, url: "https://example.com/" }], create: ({ url }) => window.open(url, "_blank", "noopener"), reload() {} },
+  tabs: { query: async () => [{ id: 1, url: "https://example.com/" }], create: ({ url }) => window.open(url.replace("https://0xdeadca7.github.io/VLESS-VPN/", "/"), "_blank", "noopener"), reload() {} },
   extension: { isAllowedIncognitoAccess: async () => true },
   i18n: { getUILanguage: () => "ru" },
 };
