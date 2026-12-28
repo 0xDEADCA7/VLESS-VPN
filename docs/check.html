@@ -294,7 +294,10 @@ function elsewhere(key, protectedHere, same) {
 // Технические подробности. Каждая проверка получает note и записывает туда, что спросила и что пришло:
 // note({ "название": значение }). Вложенный объект показывается отдельным блоком и в отчёт не попадает.
 const HERE = { page: "Page", frame: "Embedded page", sandbox: "Sandboxed page", worker: "Background worker", file: "Background worker from a file" };
-const everywhere = (key, text = (value) => value) => Object.fromEntries(Object.entries(HERE).map(([name, title]) => [title, seen[name]?.[key] === undefined ? undefined : text(seen[name][key])]));
+const everywhere = (key, text = (value) => value) => {
+  const found = Object.keys(HERE).map((name) => (seen[name]?.[key] === undefined ? undefined : text(seen[name][key])));
+  return found.every((value) => value === found[0]) ? { "On the page, in embedded pages and workers": found[0] } : Object.fromEntries(Object.values(HERE).map((title, i) => [title, found[i]]));
+};
 const differing = (count) => (count ? `different from the rest: ${count}` : "all the same");
 const plain = (value) => (value === undefined || value === null || value === "" ? "nothing received" : value === true ? "yes" : value === false ? "no" : !Array.isArray(value) ? String(value) : value.length ? value.join(", ") : "empty");
 
@@ -400,7 +403,8 @@ const drawing = [
     };
     const direct = (await render()).getChannelData(0), copy = new Float32Array(4410);
     (await render()).copyFromChannel(copy, 0);
-    note({ "Input": "a flat signal of 0.5, 4410 samples", "getChannelData()": [...direct.slice(0, 5)], "copyFromChannel()": [...copy.slice(0, 5)], "Fingerprint": hash(direct.join()) });
+    const altered = (samples) => { const other = [...samples].filter((value) => value !== 0.5); return other.length ? `${other.length} of ${samples.length} distorted, for example ${other.slice(0, 3).join(", ")}` : "all samples are exact"; };
+    note({ "Input": "a flat signal of 0.5, 4410 samples", "getChannelData()": altered(direct), "copyFromChannel()": altered(copy), "Fingerprint": hash(direct.join()) });
     changed("audio", hash(direct.join()));
     const noisy = [direct, copy].map((samples) => samples.some((v) => v !== 0.5));
     return noisy.every(Boolean) ? ok("The site gets distorted numbers") : noisy.some(Boolean) ? warn("Only one of the two ways to read is distorted") : bad("The site gets the exact numbers");
@@ -892,7 +896,7 @@ const traces = [
     };
     const found = list.filter(([object, name]) => isChanged(object, name)).map(([, name]) => name);
     note(Object.fromEntries(list.map(([, name]) => [name, found.includes(name) ? "changed" : "original"])));
-    return found.length ? warn(`A site will notice ${plural(found.length, "change", "changes", "changes")}`, "Noticeable", `Changed functions: ${found.join(", ")}.`) : ok("None found", "Unnoticeable");
+    return found.length ? warn(`A site will notice ${plural(found.length, "change", "changes", "changes")}`, "Noticeable") : ok("None found", "Unnoticeable");
   }],
   ["Are you recognized again", "The page compares your traits with the previous check. If they are the same, a site will recognize you even without cookies.", async (note) => {
     await Promise.all(jobs.filter((job) => job.group !== traces && job.auto && !job.slow).map((job) => job.done));
@@ -1424,11 +1428,12 @@ quick.then(async () => {
 });
 
 $("again").addEventListener("click", () => location.reload());
+const brief = (text) => (text.length > 200 ? text.slice(0, 200).replace(/[,\s]+\S*$/, "") + "…" : text);
 $("copy").addEventListener("click", async ({ target }) => {
   const lines = groups.flatMap(({ title, own }) => ["", title, ...own.map((job) => {
     const { list = [] } = job, rest = list.length - 10; // длинный список CVE сокращаем
-    const facts = Object.entries(job.facts ?? {}).filter(([, value]) => value?.constructor !== Object).map(([name, value]) => `${name}: ${plain(value).slice(0, 200)}`).join("; ");
-    const answer = job.secret ? "" : [job.value, job.detail, facts, ...list.slice(0, 10).map(describeCve), rest > 0 && `and ${rest} more`].filter(Boolean).join(". ").replaceAll("\n", ". ");
+    const facts = Object.entries(job.facts ?? {}).filter(([, value]) => value?.constructor !== Object).map(([name, value]) => `${name}: ${brief(plain(value))}`).join("; ");
+    const answer = job.secret ? "" : [job.value, job.detail, facts, ...list.slice(0, 10).map(describeCve), rest > 0 && `and ${rest} more`].filter(Boolean).map((text) => text.replace(/\.$/, "")).join(". ").replaceAll("\n", ". ");
     return `${job.state ?? "Not checked"}: ${job.name}${answer && ` (${answer})`}`;
   })]);
   const text = [`Tracking protection: ${$("score-print").textContent}`, `Ad protection: ${$("score-ads").textContent}`, ...lines].join("\n");

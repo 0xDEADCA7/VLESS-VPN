@@ -293,7 +293,10 @@ function elsewhere(key, protectedHere, same) {
 // Технические подробности. Каждая проверка получает note и записывает туда, что спросила и что пришло:
 // note({ "название": значение }). Вложенный объект показывается отдельным блоком и в отчёт не попадает.
 const HERE = { page: "Страница", frame: "Вложенная страница", sandbox: "Изолированная страница", worker: "Фоновый поток", file: "Фоновый поток из файла" };
-const everywhere = (key, text = (value) => value) => Object.fromEntries(Object.entries(HERE).map(([name, title]) => [title, seen[name]?.[key] === undefined ? undefined : text(seen[name][key])]));
+const everywhere = (key, text = (value) => value) => {
+  const found = Object.keys(HERE).map((name) => (seen[name]?.[key] === undefined ? undefined : text(seen[name][key])));
+  return found.every((value) => value === found[0]) ? { "На странице, во вложенных страницах и потоках": found[0] } : Object.fromEntries(Object.values(HERE).map((title, i) => [title, found[i]]));
+};
 const differing = (count) => (count ? `отличаются от остальных: ${count}` : "все одинаковые");
 const plain = (value) => (value === undefined || value === null || value === "" ? "ничего не пришло" : value === true ? "да" : value === false ? "нет" : !Array.isArray(value) ? String(value) : value.length ? value.join(", ") : "пусто");
 
@@ -399,7 +402,8 @@ const drawing = [
     };
     const direct = (await render()).getChannelData(0), copy = new Float32Array(4410);
     (await render()).copyFromChannel(copy, 0);
-    note({ "Что подаётся": "ровный сигнал 0,5, 4410 отсчётов", "getChannelData()": [...direct.slice(0, 5)], "copyFromChannel()": [...copy.slice(0, 5)], "Отпечаток": hash(direct.join()) });
+    const altered = (samples) => { const other = [...samples].filter((value) => value !== 0.5); return other.length ? `искажены ${other.length} из ${samples.length}, например ${other.slice(0, 3).join(", ")}` : "все отсчёты точные"; };
+    note({ "Что подаётся": "ровный сигнал 0,5, 4410 отсчётов", "getChannelData()": altered(direct), "copyFromChannel()": altered(copy), "Отпечаток": hash(direct.join()) });
     changed("audio", hash(direct.join()));
     const noisy = [direct, copy].map((samples) => samples.some((v) => v !== 0.5));
     return noisy.every(Boolean) ? ok("Сайт получает искажённые числа") : noisy.some(Boolean) ? warn("Искажён только один из двух способов чтения") : bad("Сайт получает точные числа");
@@ -891,7 +895,7 @@ const traces = [
     };
     const found = list.filter(([object, name]) => isChanged(object, name)).map(([, name]) => name);
     note(Object.fromEntries(list.map(([, name]) => [name, found.includes(name) ? "изменена" : "настоящая"])));
-    return found.length ? warn(`Сайт заметит ${plural(found.length, "подмену", "подмены", "подмен")}`, "Заметно", `Изменены функции: ${found.join(", ")}.`) : ok("Не найдены", "Незаметно");
+    return found.length ? warn(`Сайт заметит ${plural(found.length, "подмену", "подмены", "подмен")}`, "Заметно") : ok("Не найдены", "Незаметно");
   }],
   ["Узнают ли вас снова", "Страница сравнивает ваши признаки с прошлой проверкой. Если они те же, сайт узнает вас и без cookie.", async (note) => {
     await Promise.all(jobs.filter((job) => job.group !== traces && job.auto && !job.slow).map((job) => job.done));
@@ -1423,11 +1427,12 @@ quick.then(async () => {
 });
 
 $("again").addEventListener("click", () => location.reload());
+const brief = (text) => (text.length > 200 ? text.slice(0, 200).replace(/[,\s]+\S*$/, "") + "…" : text);
 $("copy").addEventListener("click", async ({ target }) => {
   const lines = groups.flatMap(({ title, own }) => ["", title, ...own.map((job) => {
     const { list = [] } = job, rest = list.length - 10; // длинный список CVE сокращаем
-    const facts = Object.entries(job.facts ?? {}).filter(([, value]) => value?.constructor !== Object).map(([name, value]) => `${name}: ${plain(value).slice(0, 200)}`).join("; ");
-    const answer = job.secret ? "" : [job.value, job.detail, facts, ...list.slice(0, 10).map(describeCve), rest > 0 && `и ещё ${rest}`].filter(Boolean).join(". ").replaceAll("\n", ". ");
+    const facts = Object.entries(job.facts ?? {}).filter(([, value]) => value?.constructor !== Object).map(([name, value]) => `${name}: ${brief(plain(value))}`).join("; ");
+    const answer = job.secret ? "" : [job.value, job.detail, facts, ...list.slice(0, 10).map(describeCve), rest > 0 && `и ещё ${rest}`].filter(Boolean).map((text) => text.replace(/\.$/, "")).join(". ").replaceAll("\n", ". ");
     return `${job.state ?? "Не проверено"}: ${job.name}${answer && ` (${answer})`}`;
   })]);
   const text = [`Защита от трекинга: ${$("score-print").textContent}`, `Защита от рекламы: ${$("score-ads").textContent}`, ...lines].join("\n");

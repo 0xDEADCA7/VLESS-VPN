@@ -268,7 +268,6 @@
  "Чтобы скрыть отпечаток, защита меняет встроенные функции браузера. Сайт может это заметить и понять, что данные подменены.": "To hide a fingerprint, protection changes built-in browser functions. A site may notice this and realize the data is altered.",
  "Сайт заметит ${plural(found.length, \"подмену\", \"подмены\", \"подмен\")}": "A site will notice ${plural(found.length, \"change\", \"changes\", \"changes\")}",
  "Заметно": "Noticeable",
- "Изменены функции: ${found.join(\", \")}.": "Changed functions: ${found.join(\", \")}.",
  "Не найдены": "None found",
  "Незаметно": "Unnoticeable",
  "Узнают ли вас снова": "Are you recognized again",
@@ -671,5 +670,8 @@
  "окна нет": "no window",
  "Собрано шейдеров на этой странице": "Shaders built on this page",
  "Ответ изолированной страницы": "Response from the sandboxed page",
- "время ${times.length} шейдеров": "times of ${times.length} shaders"
+ "время ${times.length} шейдеров": "times of ${times.length} shaders",
+ "На странице, во вложенных страницах и потоках": "On the page, in embedded pages and workers",
+ "искажены ${other.length} из ${samples.length}, например ${other.slice(0, 3).join(\", \")}": "${other.length} of ${samples.length} distorted, for example ${other.slice(0, 3).join(\", \")}",
+ "все отсчёты точные": "all samples are exact"
 }
