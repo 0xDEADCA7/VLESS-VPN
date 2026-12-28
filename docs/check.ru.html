@@ -116,6 +116,15 @@
   .cves li { display: grid; grid-template-columns: 160px 120px minmax(0, 1fr); gap: 0 12px; }
   .cves a { color: light-dark(#1f45ff, #a9b8ff); }
   .cves .critical, .cves .high { color: var(--bad); }
+  .more .tell { display: block; margin-top: 10px; padding: 2px 12px; background: var(--paper); color: var(--soft); font-size: 14px; font-weight: 400; }
+  .more .tell::after { content: ""; display: inline-block; width: 6px; height: 6px; margin-left: 8px; border: solid; border-width: 0 1.5px 1.5px 0; transform: translateY(-3px) rotate(45deg); }
+  .more .tell[aria-expanded=true]::after { transform: rotate(-135deg); }
+  .more .tell[hidden] + .facts { display: none; }
+  .facts { display: grid; grid-template-columns: minmax(0, 240px) minmax(0, 1fr); gap: 4px 16px; margin: 12px 0 0; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+  .facts dt { color: var(--soft); }
+  .facts dd { margin: 0; }
+  .facts .whole { grid-column: 1 / -1; color: var(--ink); font-weight: 600; }
+  .facts dd + .whole { margin-top: 10px; }
   .more .all { margin-top: 10px; padding: 4px 14px; background: var(--paper); font-size: 15px; }
 
   .problems :is(.item.ok, .item.info, .item.wait), .problems :is(.item.ok, .item.info, .item.wait) + .more, .problems .calm { display: none; }
@@ -134,6 +143,8 @@
     .item .value { grid-column: 2; grid-row: 2; font-size: 15px; }
     .more, .short .more { margin-inline: 12px; }
     .ask { margin-left: 0; }
+    .facts { grid-template-columns: minmax(0, 1fr); gap: 0; }
+    .facts dd { margin-bottom: 6px; }
     .cves li { grid-template-columns: minmax(0, 1fr) auto; }
     .cves li span:last-child { grid-column: 1 / -1; margin-bottom: 6px; color: var(--soft); }
   }
@@ -178,7 +189,7 @@ function hash(text) {
   return (h >>> 0).toString(16).padStart(8, "0");
 }
 
-// detail: технические подробности, видны в раскрытой строке.
+// detail: уточнение к ответу, видно в раскрытой строке.
 const ok = (value, state = "Скрыто", detail = "") => ({ kind: "ok", value, state, detail });
 const bad = (value, state = "Видно", detail = "") => ({ kind: "bad", value, state, detail });
 const warn = (value, state = "Частично", detail = "") => ({ kind: "warn", value, state, detail });
@@ -279,6 +290,13 @@ function elsewhere(key, protectedHere, same) {
   return protectedHere && leaks.length ? leaks.map((name) => PLACE_NAMES[name]).join(", ") : "";
 }
 
+// Технические подробности. Каждая проверка получает note и записывает туда, что спросила и что пришло:
+// note({ "название": значение }). Вложенный объект показывается отдельным блоком и в отчёт не попадает.
+const HERE = { page: "Страница", frame: "Вложенная страница", sandbox: "Изолированная страница", worker: "Фоновый поток", file: "Фоновый поток из файла" };
+const everywhere = (key, text = (value) => value) => Object.fromEntries(Object.entries(HERE).map(([name, title]) => [title, seen[name]?.[key] === undefined ? undefined : text(seen[name][key])]));
+const differing = (count) => (count ? `отличаются от остальных: ${count}` : "все одинаковые");
+const plain = (value) => (value === undefined || value === null || value === "" ? "ничего не пришло" : value === true ? "да" : value === false ? "нет" : !Array.isArray(value) ? String(value) : value.length ? value.join(", ") : "пусто");
+
 /* ---------- Отпечатки: рисование, звук, шрифты ---------- */
 
 const FONTS = ["Arial", "Arial Black", "Bahnschrift", "Book Antiqua", "Bookman Old Style", "Calibri", "Cambria", "Candara", "Cascadia Code", "Century Gothic", "Comic Sans MS", "Consolas",
@@ -290,8 +308,10 @@ const SAMPLE = "mmMwWLliI0O&1 \u0416\u0449";
 const listFonts = (found) => `Найдено ${found.length} из ${FONTS.length} проверенных`;
 
 function noiseTest(key, exact, noisy) {
-  return async () => {
+  return async (note) => {
     await ready;
+    note({ "Что рисуется": "квадрат 32 × 32 одного цвета, все 1024 точки должны быть одинаковыми", ...everywhere(key, differing) });
+    if (key === "canvasNoise") note({ "Отпечаток рисунка с текстом": seen.page?.canvasHash?.toString(16) });
     if (key === "canvasNoise") changed("canvas", String(seen.page?.canvasHash));
     const noise = seen.page?.[key];
     if (noise === undefined) return ok("Браузер не даёт его прочитать");
@@ -306,17 +326,18 @@ const gpuName = (text) => text.replace(/^ANGLE \([^,]*, (ANGLE Metal Renderer: )
 
 const drawing = [
   ["Рисунок (Canvas)", "Сайт незаметно рисует картинку и считывает её точки. На разных компьютерах она чуть отличается, и по этим отличиям вас узнают на других сайтах.", noiseTest("canvasNoise", "точный рисунок", "искажённый")],
-  ["Рисунок, сохранённый в файл", "Сайт забирает невидимый рисунок готовым файлом PNG. Если защита искажает только точки на экране, этим способом её обходят.", async () => {
+  ["Рисунок, сохранённый в файл", "Сайт забирает невидимый рисунок готовым файлом PNG. Если защита искажает только точки на экране, этим способом её обходят.", async (note) => {
     const canvas = make("canvas", { width: 64, height: 64 }), ctx = canvas.getContext("2d");
     ctx.fillStyle = "rgb(120, 60, 200)"; ctx.fillRect(0, 0, 64, 64);
     const data = canvas.toDataURL(), blob = await new Promise((done) => canvas.toBlob(done));
+    note({ "Что рисуется": "квадрат 64 × 64 одного цвета", "canvas.toDataURL()": `${data.length} знаков, у искажённого больше 1100`, "canvas.toBlob()": `${blob.size} байт, у искажённого больше 800`, "Начало файла": data.slice(0, 80) + "…" });
     // Однотонный квадрат сжимается почти в ничего, а с искажениями в разы больше.
     const noisy = [data.length > 1100, blob.size > 800];
-    return noisy.every(Boolean) ? ok("Сайт получает искажённый файл") : noisy.some(Boolean) ? warn("Искажён только один из двух способов сохранения", "Частично", "Проверяются функции toDataURL и toBlob.") : bad("Сайт получает точный файл");
+    return noisy.every(Boolean) ? ok("Сайт получает искажённый файл") : noisy.some(Boolean) ? warn("Искажён только один из двух способов сохранения") : bad("Сайт получает точный файл");
   }],
-  ["Стойкость искажения", "Слабое искажение можно убрать: округлить цвета или нарисовать картинку много раз и сравнить. Тогда сайт получит точный рисунок, хотя защита включена.", async () => {
+  ["Стойкость искажения", "Слабое искажение можно убрать: округлить цвета или нарисовать картинку много раз и сравнить. Тогда сайт получит точный рисунок, хотя защита включена.", async (note) => {
     await ready;
-    if (!seen.page?.canvasNoise) return info("Рисунок не искажается, проверять нечего");
+    if (!seen.page?.canvasNoise) { note(everywhere("canvasNoise", differing)); return info("Рисунок не искажается, проверять нечего"); };
     const paint = (win, shift, draw) => {
       const canvas = Object.assign(win.document.createElement("canvas"), { width: 160, height: 60 }), ctx = canvas.getContext("2d");
       ctx.translate(shift, shift);
@@ -334,36 +355,42 @@ const drawing = [
     // Узнают по краям букв, поэтому сравниваем только их: ровную заливку сайт и так знает.
     const near = (i) => [(i >> 2) % 120 && -4, (i >> 2) % 120 < 119 && 4, -480, 480]; // за край строки не заходим
     const edge = (i) => near(i).some((step) => Math.abs(shots[0][i] - (shots[0][i + step] ?? shots[0][i])) > 16);
-    const differs = shots.some((shot) => shot.some((value, i) => value !== shots[0][i] && edge(i)));
+    const changes = shots.map((shot) => shot.filter((value, i) => value !== shots[0][i] && edge(i)).length), differs = changes.some(Boolean);
+    note({ "Полосы известных цветов после округления": rounded ? "совпали с настоящими" : "не совпали с настоящими", "Сдвиг 3, 7, 12 точек и вложенная страница": `отличий от первого рисунка: ${changes.slice(1).join(", ")}` });
     const found = [rounded && "округлением цветов", differs && "повторным рисованием"].filter(Boolean);
     return found.length ? warn(`Убирается ${found.join(" и ")}`, "Можно убрать", "Рисунок повторён со сдвигом на 0, 3, 7 и 12 точек и во вложенной странице. Если ответы разные, их можно усреднить.") : ok("Не убирается ни округлением цветов, ни повторным рисованием", "Держится");
   }],
   ["Трёхмерная сцена (WebGL)", "Сайт просит видеокарту нарисовать сцену и считывает её точки. Результат зависит от модели видеокарты и драйвера.", noiseTest("glNoise", "точный рисунок", "искажённый")],
-  ["Модель видеокарты", "Браузер называет сайту видеокарту. Вместе с экраном и шрифтами это сильно сужает круг похожих компьютеров.", async () => {
+  ["Модель видеокарты", "Браузер называет сайту видеокарту. Вместе с экраном и шрифтами это сильно сужает круг похожих компьютеров.", async (note) => {
     await ready;
     const { gpu } = seen.page ?? {};
+    note({ "Что спрашивается": "UNMASKED_RENDERER_WEBGL", ...everywhere("gpu") });
     if (!gpu) return ok("Браузер не сообщает");
     const others = Object.keys(PLACE_NAMES).filter((name) => seen[name]?.gpu && seen[name].gpu !== gpu);
-    const name = gpuName(gpu) + (gpu.includes("or similar") ? " или похожая" : ""), full = `Полный ответ браузера: ${gpu}`;
+    const name = gpuName(gpu) + (gpu.includes("or similar") ? " или похожая" : "");
     if (others.length) return warn(`На странице ${name}, а через ${others.map((place) => PLACE_NAMES[place]).join(", ")}: ${gpuName(seen[others[0]].gpu)}`, "Частично", ELSEWHERE);
-    return { ...info(name, "Ответьте", full), ask: ["Похожа на вашу?", [["Да", bad(name, "Видно", full)], ["Нет", ok(`${name}, на самом деле другая`, "Скрыто", full)]]] };
+    return { ...info(name, "Ответьте"), ask: ["Похожа на вашу?", [["Да", bad(name)], ["Нет", ok(`${name}, на самом деле другая`)]]] };
   }],
-  ["Параметры видеокарты", "Наибольший размер изображения, список поддерживаемых функций и другие пределы. У разных видеокарт этот набор отличается.", async () => {
+  ["Параметры видеокарты", "Наибольший размер изображения, список поддерживаемых функций и другие пределы. У разных видеокарт этот набор отличается.", async (note) => {
     const gl = make("canvas").getContext("webgl2") ?? make("canvas").getContext("webgl");
     if (!gl) return ok("Браузер не сообщает");
-    const values = ["MAX_TEXTURE_SIZE", "MAX_VERTEX_ATTRIBS", "MAX_VARYING_VECTORS", "MAX_FRAGMENT_UNIFORM_VECTORS", "MAX_VERTEX_UNIFORM_VECTORS", "MAX_COMBINED_TEXTURE_IMAGE_UNITS", "MAX_RENDERBUFFER_SIZE", "ALIASED_LINE_WIDTH_RANGE", "ALIASED_POINT_SIZE_RANGE"].map((name) => String(gl.getParameter(gl[name])));
+    const names = ["MAX_TEXTURE_SIZE", "MAX_VERTEX_ATTRIBS", "MAX_VARYING_VECTORS", "MAX_FRAGMENT_UNIFORM_VECTORS", "MAX_VERTEX_UNIFORM_VECTORS", "MAX_COMBINED_TEXTURE_IMAGE_UNITS", "MAX_RENDERBUFFER_SIZE", "ALIASED_LINE_WIDTH_RANGE", "ALIASED_POINT_SIZE_RANGE"], values = names.map((name) => String(gl.getParameter(gl[name])));
     const extensions = gl.getSupportedExtensions() ?? [];
+    note({ ...Object.fromEntries(names.map((name, i) => [name, values[i]])), "getSupportedExtensions()": extensions });
     return stable("gl", hash(values.join() + extensions.join()), `Изображение до ${number(+values[0])} точек, ${plural(extensions.length, "функция", "функции", "функций")}`);
   }],
-  ["Видеокарта через WebGPU", "WebGPU даёт сайтам прямой доступ к видеокарте и сообщает её производителя и семейство.", async () => {
+  ["Видеокарта через WebGPU", "WebGPU даёт сайтам прямой доступ к видеокарте и сообщает её производителя и семейство.", async (note) => {
+    note({ "navigator.gpu": !!navigator.gpu });
     if (!navigator.gpu) return ok("Браузер не даёт доступа");
     const adapter = await limit(navigator.gpu.requestAdapter().catch(() => null), 4000);
+    note({ "requestAdapter()": !!adapter });
     if (!adapter) return ok("Видеокарта не отвечает");
     const { vendor = "", architecture = "", device = "", description = "" } = adapter.info ?? {};
+    note({ "info.vendor": vendor, "info.architecture": architecture, "info.device": device, "info.description": description, "features": [...adapter.features ?? []], "limits.maxTextureDimension2D": adapter.limits?.maxTextureDimension2D, "limits.maxBufferSize": adapter.limits?.maxBufferSize });
     const text = [vendor, architecture, device, description].filter(Boolean).join(", ");
     return text ? bad(`Сайт видит: ${text}`) : ok("Название скрыто");
   }],
-  ["Обработка звука", "Сайт беззвучно обрабатывает сигнал и сравнивает получившиеся числа. Они немного зависят от браузера и компьютера.", async () => {
+  ["Обработка звука", "Сайт беззвучно обрабатывает сигнал и сравнивает получившиеся числа. Они немного зависят от браузера и компьютера.", async (note) => {
     if (!window.OfflineAudioContext) return ok("Браузер не даёт доступа");
     const render = async () => {
       const audio = new OfflineAudioContext(1, 4410, 44100), source = audio.createConstantSource();
@@ -372,40 +399,46 @@ const drawing = [
     };
     const direct = (await render()).getChannelData(0), copy = new Float32Array(4410);
     (await render()).copyFromChannel(copy, 0);
+    note({ "Что подаётся": "ровный сигнал 0,5, 4410 отсчётов", "getChannelData()": [...direct.slice(0, 5)], "copyFromChannel()": [...copy.slice(0, 5)], "Отпечаток": hash(direct.join()) });
     changed("audio", hash(direct.join()));
     const noisy = [direct, copy].map((samples) => samples.some((v) => v !== 0.5));
-    return noisy.every(Boolean) ? ok("Сайт получает искажённые числа") : noisy.some(Boolean) ? warn("Искажён только один из двух способов чтения", "Частично", "Проверяются функции getChannelData и copyFromChannel.") : bad("Сайт получает точные числа");
+    return noisy.every(Boolean) ? ok("Сайт получает искажённые числа") : noisy.some(Boolean) ? warn("Искажён только один из двух способов чтения") : bad("Сайт получает точные числа");
   }],
 ];
 
 const fonts = [
-  ["Шрифты по ширине текста", "Сайт пишет одну строку разными шрифтами и измеряет её ширину. Ширина изменилась, значит, такой шрифт установлен.", async () => {
+  ["Шрифты по ширине текста", "Сайт пишет одну строку разными шрифтами и измеряет её ширину. Ширина изменилась, значит, такой шрифт установлен.", async (note) => {
     const line = make("span", { textContent: SAMPLE }), box = make("div", {}, line);
     line.style.cssText = "font-size: 72px; white-space: nowrap"; lab.append(box);
     const width = (family) => { line.style.fontFamily = family; return line.offsetWidth + "x" + line.offsetHeight; };
-    const bases = ["monospace", "serif", "sans-serif"], plain = bases.map(width);
-    const found = FONTS.filter((name) => bases.some((base, i) => width(`"${name}", ${base}`) !== plain[i]));
-    return found.length ? bad(listFonts(found), "Видно", `Найдены: ${found.join(", ")}.`) : ok("Не найден ни один");
+    const bases = ["monospace", "serif", "sans-serif"], usual = bases.map(width);
+    const found = FONTS.filter((name) => bases.some((base, i) => width(`"${name}", ${base}`) !== usual[i]));
+    note({ "Строка": SAMPLE, "monospace, serif, sans-serif": usual, "Найдены": found, "Отсутствуют": FONTS.filter((name) => !found.includes(name)) });
+    return found.length ? bad(listFonts(found)) : ok("Не найден ни один");
   }],
-  ["Шрифты через рисунок", "Ширину строки измеряют на невидимом рисунке (Canvas), поэтому на странице ничего не появляется.", async () => {
+  ["Шрифты через рисунок", "Ширину строки измеряют на невидимом рисунке (Canvas), поэтому на странице ничего не появляется.", async (note) => {
     const ctx = make("canvas").getContext("2d");
     const width = (family) => { ctx.font = `72px ${family}`; return ctx.measureText(SAMPLE).width; };
-    const bases = ["monospace", "serif", "sans-serif"], plain = bases.map(width);
-    const found = FONTS.filter((name) => bases.some((base, i) => Math.abs(width(`"${name}", ${base}`) - plain[i]) > 0.01));
-    return found.length ? bad(listFonts(found), "Видно", `Найдены: ${found.join(", ")}.`) : ok("Не найден ни один");
+    const bases = ["monospace", "serif", "sans-serif"], usual = bases.map(width);
+    const found = FONTS.filter((name) => bases.some((base, i) => Math.abs(width(`"${name}", ${base}`) - usual[i]) > 0.01));
+    note({ "Строка": SAMPLE, "monospace, serif, sans-serif": usual, "Найдены": found, "Отсутствуют": FONTS.filter((name) => !found.includes(name)) });
+    return found.length ? bad(listFonts(found)) : ok("Не найден ни один");
   }],
-  ["Шрифты по названию", "Сайт прямо спрашивает браузер, есть ли на компьютере шрифт с таким названием.", async () => {
+  ["Шрифты по названию", "Сайт прямо спрашивает браузер, есть ли на компьютере шрифт с таким названием.", async (note) => {
     const found = (await Promise.all(FONTS.map((name) => new FontFace("check", `local("${name}")`).load().then(() => name, () => "")))).filter(Boolean);
-    return found.length ? bad(listFonts(found), "Видно", `Найдены: ${found.join(", ")}.`) : ok("Не найден ни один");
+    note({ "Что спрашивается": "new FontFace(…, local(\"Arial\"))", "Найдены": found, "Отсутствуют": FONTS.filter((name) => !found.includes(name)) });
+    return found.length ? bad(listFonts(found)) : ok("Не найден ни один");
   }],
-  ["Размеры элементов", "Браузер сообщает размеры блоков с точностью до долей точки. Они зависят от шрифтов, масштаба и системы.", async () => {
+  ["Размеры элементов", "Браузер сообщает размеры блоков с точностью до долей точки. Они зависят от шрифтов, масштаба и системы.", async (note) => {
     const box = make("div"); box.style.cssText = "width: 100.5px; height: 20.25px"; lab.append(box);
     const { width, height } = box.getBoundingClientRect();
+    note({ "Задано": "100.5 × 20.25", "getBoundingClientRect()": `${width} × ${height}` });
     return Math.abs(width - 100.5) > 1e-6 || Math.abs(height - 20.25) > 1e-6 ? ok("Сайт получает искажённые размеры") : bad("Сайт получает точные размеры");
   }],
-  ["Размер эмодзи", "Каждая система рисует эмодзи по-своему. По их размеру можно понять, какая это система и насколько она новая.", async () => {
+  ["Размер эмодзи", "Каждая система рисует эмодзи по-своему. По их размеру можно понять, какая это система и насколько она новая.", async (note) => {
     const line = make("span", { textContent: "\u{1F600}\u{1FAE8}\u{1F1F5}\u{1F1F1}\u{1FAE9}\u2764\uFE0F" }); line.style.fontSize = "80px"; lab.append(line);
     const { width, height } = line.getBoundingClientRect();
+    note({ "Что рисуется": line.textContent, "getBoundingClientRect()": `${width} × ${height}` });
     return bad(`Пять эмодзи занимают ${number(width)} × ${number(height)} точек`);
   }],
 ];
@@ -413,50 +446,67 @@ const fonts = [
 /* ---------- Устройство ---------- */
 
 const device = [
-  ["Экран", "Разрешение, масштаб и глубина цвета. Чем реже такое сочетание, тем проще вас отличить.", async () => {
+  ["Экран", "Разрешение, масштаб и глубина цвета. Чем реже такое сочетание, тем проще вас отличить.", async (note) => {
+    note({ "screen.width × screen.height": `${screen.width} × ${screen.height}`, "screen.availWidth × screen.availHeight": `${screen.availWidth} × ${screen.availHeight}`, "innerWidth × innerHeight": `${innerWidth} × ${innerHeight}`, "devicePixelRatio": devicePixelRatio, "screen.colorDepth": screen.colorDepth, "screen.orientation": screen.orientation?.type });
     const text = `${screen.width} × ${screen.height}, масштаб ${number(devicePixelRatio * 100, 0)}%, цвет ${screen.colorDepth}-битный`;
     return screen.width === innerWidth && screen.height === innerHeight ? ok(`${text}. Это размер окна, а не экрана`) : stable("screen", text);
   }],
-  ["Панели вокруг страницы", "По разнице между экраном, окном и страницей видно, какие панели открыты в браузере и где стоит панель задач.", async () => bad(`Панели браузера: ${outerWidth - innerWidth} × ${outerHeight - innerHeight} точек, системы: ${screen.width - screen.availWidth} × ${screen.height - screen.availHeight}`)],
-  ["Потоки процессора", "Сколько задач процессор выполняет одновременно. По этому числу примерно понятно, насколько мощный компьютер.", async () => {
+  ["Панели вокруг страницы", "По разнице между экраном, окном и страницей видно, какие панели открыты в браузере и где стоит панель задач.", async (note) => {
+    note({ "outerWidth × outerHeight": `${outerWidth} × ${outerHeight}`, "innerWidth × innerHeight": `${innerWidth} × ${innerHeight}`, "screen.width × screen.height": `${screen.width} × ${screen.height}`, "screen.availWidth × screen.availHeight": `${screen.availWidth} × ${screen.availHeight}`, "screenX, screenY": [screenX, screenY] });
+    return bad(`Панели браузера: ${outerWidth - innerWidth} × ${outerHeight - innerHeight} точек, системы: ${screen.width - screen.availWidth} × ${screen.height - screen.availHeight}`);
+  }],
+  ["Потоки процессора", "Сколько задач процессор выполняет одновременно. По этому числу примерно понятно, насколько мощный компьютер.", async (note) => {
     await ready;
+    note({ "Что спрашивается": "navigator.hardwareConcurrency", ...everywhere("cores") });
     const { cores } = seen.page;
     if (!cores) return ok("Браузер не сообщает");
     const other = Object.keys(PLACE_NAMES).find((name) => seen[name]?.cores && seen[name].cores !== cores);
     return other ? warn(`На странице ${cores}, а через ${PLACE_NAMES[other]}: ${seen[other].cores}`, "Частично", ELSEWHERE) : stable("cores", cores, plural(cores, "поток", "потока", "потоков"));
   }],
-  ["Скорость процессора", "Сайт даёт браузеру вычисления и засекает время. Скрыть скорость нельзя, можно только сделать часы грубее, поэтому оценки нет.", async () => {
+  ["Скорость процессора", "Сайт даёт браузеру вычисления и засекает время. Скрыть скорость нельзя, можно только сделать часы грубее, поэтому оценки нет.", async (note) => {
     const start = performance.now(); let x = 0;
     for (let i = 0; i < 4e6; i++) x += Math.sqrt(i ^ x);
-    return info(`4 млн вычислений за ${number(performance.now() - start, 1)} мс`);
+    const time = performance.now() - start;
+    note({ "Что считается": "x += Math.sqrt(i ^ x), 4000000 раз", "Время": `${time} мс` });
+    return info(`4 млн вычислений за ${number(time, 1)} мс`);
   }],
-  ["Оперативная память", "Браузер сообщает объём памяти, округляя его. Это ещё один признак для отпечатка.", async () => (navigator.deviceMemory ? stable("memory", navigator.deviceMemory, `Не меньше ${number(navigator.deviceMemory)} ГБ`) : ok("Браузер не сообщает"))],
-  ["Место на диске", "Браузер отводит сайту долю диска, и по её точному размеру можно оценить сам диск. Круглое число ничего не выдаёт.", async () => {
+  ["Оперативная память", "Браузер сообщает объём памяти, округляя его. Это ещё один признак для отпечатка.", async (note) => {
+    note({ "navigator.deviceMemory": navigator.deviceMemory });
+    return navigator.deviceMemory ? stable("memory", navigator.deviceMemory, `Не меньше ${number(navigator.deviceMemory)} ГБ`) : ok("Браузер не сообщает");
+  }],
+  ["Место на диске", "Браузер отводит сайту долю диска, и по её точному размеру можно оценить сам диск. Круглое число ничего не выдаёт.", async (note) => {
     if (!navigator.storage?.estimate) return ok("Браузер не сообщает");
-    const { quota } = await navigator.storage.estimate(), size = quota / 2 ** 30;
+    const { quota, usage } = await navigator.storage.estimate(), size = quota / 2 ** 30;
+    note({ "storage.estimate().quota": `${quota} байт`, "storage.estimate().usage": `${usage} байт` });
     return Number.isInteger(size) ? ok(`Сайту сообщают круглое число: ${number(size)} ГБ`) : bad(`Сайту отведено ${number(size)} ГБ`);
   }],
-  ["Батарея", "Точный заряд в один момент одинаков на всех открытых сайтах. По нему можно понять, что на них один и тот же человек.", async () => {
+  ["Батарея", "Точный заряд в один момент одинаков на всех открытых сайтах. По нему можно понять, что на них один и тот же человек.", async (note) => {
+    note({ "navigator.getBattery": !!navigator.getBattery });
     if (!navigator.getBattery) return ok("Браузер не сообщает");
-    const { level, charging } = await navigator.getBattery();
+    const { level, charging, chargingTime, dischargingTime } = await navigator.getBattery();
+    note({ "level": level, "charging": charging, "chargingTime": chargingTime, "dischargingTime": dischargingTime });
     return bad(`${Math.round(level * 100)}%, ${charging ? "подключена к сети" : "работает от батареи"}`);
   }],
-  ["Камеры и микрофоны", "Без разрешения сайт не слышит и не видит вас, но узнаёт, подключены ли такие устройства.", async () => {
+  ["Камеры и микрофоны", "Без разрешения сайт не слышит и не видит вас, но узнаёт, подключены ли такие устройства.", async (note) => {
     const list = await limit(navigator.mediaDevices?.enumerateDevices().catch(() => []) ?? [], 3000, []);
+    note({ "enumerateDevices()": list.map(({ kind, label }) => kind + (label && ` (${label})`)) });
     const kinds = { videoinput: "камера", audioinput: "микрофон", audiooutput: "динамики" };
     const found = Object.keys(kinds).filter((kind) => list.some((d) => d.kind === kind)).map((kind) => kinds[kind]);
     return found.length ? bad(`Сайт знает, что есть: ${found.join(", ")}`) : ok("Не видны");
   }],
-  ["Голоса для чтения вслух", "Голоса ставятся вместе с системой и языками, и список выдаёт и то и другое.", async () => {
+  ["Голоса для чтения вслух", "Голоса ставятся вместе с системой и языками, и список выдаёт и то и другое.", async (note) => {
     if (!window.speechSynthesis) return ok("Браузер не сообщает");
     if (!speechSynthesis.getVoices().length) await once(speechSynthesis, "voiceschanged", 2000);
     const voices = speechSynthesis.getVoices();
-    return voices.length ? bad(`Сайт видит ${plural(voices.length, "голос", "голоса", "голосов")}`, "Видно", `Голоса: ${voices.map((v) => v.name).join(", ")}.`) : ok("Список пуст");
+    note({ "speechSynthesis.getVoices()": voices.map(({ name, lang }) => `${name} (${lang})`) });
+    return voices.length ? bad(`Сайт видит ${plural(voices.length, "голос", "голоса", "голосов")}`) : ok("Список пуст");
   }],
-  ["Раскладка клавиатуры", "Браузер сообщает, какие буквы стоят на клавишах. Это выдаёт страну или язык.", async () => {
+  ["Раскладка клавиатуры", "Браузер сообщает, какие буквы стоят на клавишах. Это выдаёт страну или язык.", async (note) => {
+    note({ "navigator.keyboard": !!navigator.keyboard });
     if (!navigator.keyboard?.getLayoutMap) return ok("Браузер не сообщает");
     const map = await navigator.keyboard.getLayoutMap().catch(() => null);
     if (!map) return ok("Браузер не сообщает");
+    note({ "getLayoutMap()": [...map].map(([code, letter]) => `${code}: ${letter}`) });
     const keys = ["KeyQ", "KeyW", "KeyY", "KeyZ", "Semicolon", "Backquote"].map((k) => map.get(k)).join(" ");
     return stable("keys", keys, `Видны буквы на клавишах: ${keys.toUpperCase()}`);
   }],
@@ -473,40 +523,49 @@ function introduced(agent) {
 }
 
 const browser = [
-  ["Название браузера", "Эту строку (user agent) браузер отправляет каждому сайту. Без неё некоторые сайты работают неправильно, поэтому оценки нет.", async () => {
+  ["Название браузера", "Эту строку (user agent) браузер отправляет каждому сайту. Без неё некоторые сайты работают неправильно, поэтому оценки нет.", async (note) => {
     await ready;
+    note({ ...everywhere("agent"), "navigator.platform": navigator.platform, "navigator.vendor": navigator.vendor });
     const other = Object.keys(PLACE_NAMES).find((name) => seen[name]?.agent && seen[name].agent !== seen.page.agent);
-    if (other) return warn(`Через ${PLACE_NAMES[other]} браузер представляется иначе`, "Частично", `На странице: ${seen.page.agent}\nТам: ${seen[other].agent}`);
+    if (other) return warn(`Через ${PLACE_NAMES[other]} браузер представляется иначе`, "Частично", ELSEWHERE);
     const { name, number: version, system } = introduced(navigator.userAgent);
-    return info(`${name} ${version}, ${system}`, "Без оценки", `Полная строка: ${navigator.userAgent}`);
+    return info(`${name} ${version}, ${system}`);
   }],
-  ["Точная версия системы", "Chrome по запросу сообщает сайту точную версию системы, сборку браузера и тип процессора.", async () => {
+  ["Точная версия системы", "Chrome по запросу сообщает сайту точную версию системы, сборку браузера и тип процессора.", async (note) => {
+    note({ "navigator.userAgentData": !!navigator.userAgentData });
     if (!navigator.userAgentData?.getHighEntropyValues) return ok("Браузер не сообщает");
-    const { platform, platformVersion, architecture, bitness, uaFullVersion } = await navigator.userAgentData.getHighEntropyValues(["platformVersion", "architecture", "bitness", "uaFullVersion"]);
+    const answer = await navigator.userAgentData.getHighEntropyValues(["platformVersion", "architecture", "bitness", "uaFullVersion", "model", "wow64"]);
+    note({ ...answer, brands: answer.brands?.map(({ brand, version }) => `${brand} ${version}`) });
+    const { platform, platformVersion, architecture, bitness, uaFullVersion } = answer;
     return stable("system", [platform, platformVersion, architecture + bitness, uaFullVersion].join(), `${platform} ${platformVersion}, ${bitness} бита, сборка ${uaFullVersion}`);
   }],
-  ["Настройки экрана и ввода", "Сайт видит, мышь у вас или сенсорный экран, какая тема включена и какие настройки доступности выбраны.", async () => {
-    const has = (q) => matchMedia(`(${q})`).matches;
+  ["Настройки экрана и ввода", "Сайт видит, мышь у вас или сенсорный экран, какая тема включена и какие настройки доступности выбраны.", async (note) => {
+    const has = (q) => { const { matches } = matchMedia(`(${q})`); note({ [q]: matches }); return matches; };
     const list = [has("pointer: fine") && "мышь или тачпад", navigator.maxTouchPoints && "сенсорный экран", has("prefers-color-scheme: dark") ? "тёмная тема" : "светлая тема", has("prefers-reduced-motion: reduce") && "меньше движения",
       has("prefers-contrast: more") && "высокий контраст", has("forced-colors: active") && "особые цвета системы", has("color-gamut: p3") && "экран с широким цветом", has("dynamic-range: high") && "экран HDR"];
+    note({ "navigator.maxTouchPoints": navigator.maxTouchPoints });
     const text = list.filter(Boolean).join(", ");
     return bad(text[0].toUpperCase() + text.slice(1));
   }],
-  ["Форматы видео и звука", "Какие форматы браузер умеет воспроизводить. Набор зависит от системы и видеокарты.", async () => {
+  ["Форматы видео и звука", "Какие форматы браузер умеет воспроизводить. Набор зависит от системы и видеокарты.", async (note) => {
     const video = make("video"), types = ['video/mp4; codecs="avc1.42E01E"', 'video/mp4; codecs="hvc1.1.6.L93.B0"', 'video/mp4; codecs="av01.0.05M.08"', 'video/webm; codecs="vp9"', 'audio/mp4; codecs="ac-3"', 'audio/flac', 'video/x-matroska'];
-    return bad(`Работают ${types.filter((type) => video.canPlayType(type)).length} из ${types.length} проверенных`, "Видно", "Проверяются H.264, HEVC, AV1, VP9, Dolby AC-3, FLAC и Matroska.");
+    note(Object.fromEntries(types.map((type) => [type, video.canPlayType(type) || "не умеет"])));
+    return bad(`Работают ${types.filter((type) => video.canPlayType(type)).length} из ${types.length} проверенных`);
   }],
-  ["Точность часов", "Чем точнее часы браузера, тем легче сайту замерить скорость компьютера и отличить его от других.", async () => {
+  ["Точность часов", "Чем точнее часы браузера, тем легче сайту замерить скорость компьютера и отличить его от других.", async (note) => {
     let step = Infinity;
     for (let i = 0, last = performance.now(); i < 200000 && performance.now() < last + 60; i++) { const t = performance.now(); if (t > last) { step = Math.min(step, t - last); last = t; } }
+    note({ "Наименьший шаг performance.now()": `${step} мс`, "crossOriginIsolated": crossOriginIsolated });
     return step >= 0.095 ? ok(`Округлены до ${number(step)} мс`) : bad(`Точные, до ${number(step, 3)} мс`);
   }],
   // Образцы ответов сняты с Chrome 157 и Firefox 162. Chrome с версии 148 ещё и считает tanh средствами системы, и по ответу видно, какая она.
-  ["Подлинность браузера", "Chrome и Firefox чуть по-разному округляют результаты сложных вычислений. Сайт даёт браузеру несколько примеров и по ответам понимает, какой он на самом деле, даже если он назвался другим.", async () => {
+  ["Подлинность браузера", "Chrome и Firefox чуть по-разному округляют результаты сложных вычислений. Сайт даёт браузеру несколько примеров и по ответам понимает, какой он на самом деле, даже если он назвался другим.", async (note) => {
     const answers = [Math.exp(2.1), Math.cosh(2.1), Math.sinh(5.1), Math.expm1(5.1)].join();
+    note({ "Math.exp(2.1)": Math.exp(2.1), "Math.cosh(2.1)": Math.cosh(2.1), "Math.sinh(5.1)": Math.sinh(5.1), "Math.expm1(5.1)": Math.expm1(5.1), "Math.tanh(0.8)": Math.tanh(0.8) });
     const real = { "8.166169912567652,4.144313170410316,82.0079052766681,163.0219072999017": "Chrome", "8.16616991256765,4.1443131704103155,82.00790527666808,163.02190729990167": "Firefox" }[answers];
+    note({ "На чей образец похоже": real ?? "ни на чей" });
     const { version, engine, name, system } = introduced(navigator.userAgent);
-    const detail = `Ответы на примеры exp(2,1), cosh(2,1), sinh(5,1), expm1(5,1): ${answers.replaceAll(",", "; ")}.${name !== engine ? ` ${name} сделан на основе Chrome и считает так же.` : ""}`;
+    const detail = name !== engine ? `${name} сделан на основе Chrome и считает так же.` : "";
     if (!real) return info("Для этого браузера нет образца ответов", "Без оценки", detail);
     if (version < 150 && real !== engine) return info("Старые версии Chrome считают как Firefox, различить нельзя", "Без оценки", detail);
     if (real !== engine) return bad(`Назвался ${name}, а считает как ${real}`, "Не совпадает", detail);
@@ -521,83 +580,100 @@ const browser = [
 
 const trace = async (host) => {
   const text = await limit(fetch(`https://${host}/cdn-cgi/trace`, { cache: "no-store" }).then((r) => r.text()).catch(() => ""), 8000, "");
-  return { ip: text.match(/^ip=(.+)$/m)?.[1] ?? "", country: text.match(/^loc=(.+)$/m)?.[1] ?? "" };
+  const answer = Object.fromEntries([...text.matchAll(/^(\w+)=(.*)$/gm)].map(([, name, value]) => [name, value]));
+  return { ip: answer.ip ?? "", country: answer.loc ?? "", facts: { [`https://${host}/cdn-cgi/trace`]: text ? answer : undefined } };
 };
-const visit = trace("1.1.1.1").then((found) => (found.ip ? found : trace("1.0.0.1")));
+const visit = trace("1.1.1.1").then(async (first) => {
+  if (first.ip) return first;
+  const second = await trace("1.0.0.1");
+  return { ...second, facts: { ...first.facts, ...second.facts } };
+});
 const countryName = (code) => { try { return new Intl.DisplayNames("ru", { type: "region" }).of(code); } catch { return code || "неизвестно"; } };
 const isPrivate = (ip) => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|127\.|f[cd]|fe80)/i.test(ip);
 
 const network = [
-  ["Ваш IP-адрес", "Адрес, который видит каждый сайт. При включённом VPN здесь должны быть адрес и страна VPN-сервера.", async () => {
-    const { ip, country } = await visit;
+  ["Ваш IP-адрес", "Адрес, который видит каждый сайт. При включённом VPN здесь должны быть адрес и страна VPN-сервера.", async (note) => {
+    const { ip, country, facts } = await visit;
+    note(facts);
     return ip ? { ...info(`${ip}, ${countryName(country)}`), secret: true } : info("Не удалось узнать: сервис проверки не ответил", "Нет ответа");
   }],
-  ["Второй IP-адрес (IPv6)", "Многие провайдеры дают кроме обычного адреса ещё один, IPv6. Если он идёт мимо VPN, сайт видит, откуда вы на самом деле.", async () => {
+  ["Второй IP-адрес (IPv6)", "Многие провайдеры дают кроме обычного адреса ещё один, IPv6. Если он идёт мимо VPN, сайт видит, откуда вы на самом деле.", async (note) => {
     const [four, six] = [await visit, await trace("[2606:4700:4700::1111]")];
+    note(six.facts);
     if (!four.ip) return info("Не с чем сравнить: сервис проверки не ответил", "Нет ответа");
     if (!six.ip) return ok("Не виден", "Нет утечки");
     return { ...(six.country === four.country ? info(`${six.ip}, та же страна, что у обычного`) : bad(`${six.ip}, ${countryName(six.country)}, а обычный адрес: ${countryName(four.country)}`, "Утечка")), secret: true };
   }],
-  ["IP-адрес через WebRTC", "WebRTC нужен для звонков в браузере. Он может соединяться в обход VPN и показать сайту настоящий адрес.", async () => {
+  ["IP-адрес через WebRTC", "WebRTC нужен для звонков в браузере. Он может соединяться в обход VPN и показать сайту настоящий адрес.", async (note) => {
     if (!window.RTCPeerConnection) return ok("WebRTC выключен", "Нет утечки");
     const call = new RTCPeerConnection({ iceServers: [{ urls: ["stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478"] }] });
-    const found = new Set();
-    const end = new Promise((done) => { call.onicecandidate = ({ candidate }) => { if (!candidate) return done(); const ip = candidate.candidate.split(" ")[4]; if (ip && !ip.endsWith(".local")) found.add(ip); }; });
+    const found = new Set(), lines = [];
+    const end = new Promise((done) => { call.onicecandidate = ({ candidate }) => { if (!candidate) return done(); lines.push(candidate.candidate); const ip = candidate.candidate.split(" ")[4]; if (ip && !ip.endsWith(".local")) found.add(ip); }; });
     call.createDataChannel(""); await call.setLocalDescription(await call.createOffer());
     await limit(end, 5000); call.close();
+    note({ "Серверы STUN": ["stun.l.google.com:19302", "stun.cloudflare.com:3478"], "Пришло кандидатов": lines.length, ...Object.fromEntries(lines.map((line, i) => [`candidate ${i + 1}`, line])) });
     const { ip } = await visit, home = [...found].filter(isPrivate), open = [...found].filter((x) => !isPrivate(x) && x !== ip);
     const result = open.length ? bad(`Виден другой адрес: ${open.join(", ")}`, "Утечка") : home.length ? bad(`Виден адрес в домашней сети: ${home.join(", ")}`, "Утечка")
       : found.size ? ok("Виден только тот же адрес", "Нет утечки") : ok("Адреса не видны", "Нет утечки");
     return { ...result, secret: true };
   }],
-  ["Часовой пояс", "Если часы настроены на одну страну, а IP-адрес из другой, сайт поймёт, что включён VPN.", async () => {
+  ["Часовой пояс", "Если часы настроены на одну страну, а IP-адрес из другой, сайт поймёт, что включён VPN.", async (note) => {
     await ready;
     const { country } = await visit, { zone, offset } = seen.page;
+    note({ ...everywhere("zone"), "getTimezoneOffset()": offset, "Страна IP-адреса": country && countryName(country) });
     const other = Object.keys(PLACE_NAMES).find((name) => seen[name] && (seen[name].zone !== zone || seen[name].offset !== offset));
     if (other) return warn(`На странице ${zone}, а через ${PLACE_NAMES[other]}: ${seen[other].zone}`, "Частично", ELSEWHERE);
     const locale = country && new Intl.Locale("und-" + country), zones = locale && (locale.getTimeZones?.() ?? locale.timeZones);
     if (!zones) return info(country ? `${zone}, IP-адрес: ${countryName(country)}` : zone);
+    note({ "Часовые пояса этой страны": zones });
     const shift = (name) => new Date(new Date().toLocaleString("en-US", { timeZone: name })).getTime();
     return zones.some((name) => name === zone || Math.abs(shift(name) - shift(zone)) < 60000) ? ok(`${zone}, подходит к IP-адресу (${countryName(country)})`, "Совпадает") : bad(`${zone}, а IP-адрес: ${countryName(country)}`, "Не совпадает");
   }],
-  ["Языки", "Браузер отправляет список ваших языков каждому сайту. Язык, необычный для страны IP-адреса, намекает на VPN.", async () => {
+  ["Языки", "Браузер отправляет список ваших языков каждому сайту. Язык, необычный для страны IP-адреса, намекает на VPN.", async (note) => {
+    note({ "navigator.language": navigator.language, "navigator.languages": navigator.languages, "Intl.DateTimeFormat().locale": Intl.DateTimeFormat().resolvedOptions().locale });
     const names = new Intl.DisplayNames("ru", { type: "language" });
     const text = navigator.languages.map((code) => names.of(code)).join(", ");
-    return info(text[0].toUpperCase() + text.slice(1), "Без оценки", `Коды языков: ${navigator.languages.join(", ")}`);
+    return info(text[0].toUpperCase() + text.slice(1));
   }],
-  ["Скорость интернета", "Браузер сообщает сайту примерную скорость и задержку вашего подключения.", async () => {
+  ["Скорость интернета", "Браузер сообщает сайту примерную скорость и задержку вашего подключения.", async (note) => {
     const link = navigator.connection;
+    note({ "effectiveType": link?.effectiveType, "downlink": link?.downlink, "rtt": link?.rtt, "saveData": link?.saveData });
     return link?.effectiveType ? bad(`Около ${number(link.downlink)} Мбит/с, задержка ${link.rtt} мс`) : ok("Браузер не сообщает");
   }],
 ];
 
 const follow = [
-  ["Невидимые картинки", "Картинку размером в одну точку ставят, чтобы узнать ваш IP-адрес и время визита. Здесь загружаются четыре безобидных образца.", async () => {
+  ["Невидимые картинки", "Картинку размером в одну точку ставят, чтобы узнать ваш IP-адрес и время визита. Здесь загружаются четыре безобидных образца.", async (note) => {
     const url = (way) => `https://www.gstatic.com/webp/gallery/1.sm.webp?${way}${Math.random()}`;
     const image = (props, css = "") => { const el = make("img", props); el.style.cssText = css; return el; };
     const ways = {
       "в атрибутах": image({ width: 1, height: 1, src: url("a") }), "в стилях": image({ src: url("b") }, "width: 1px; height: 1px"),
       "в атрибутах, но спрятанные": image({ width: 1, height: 1, src: url("c") }, "display: none"), "заданным скриптом": Object.assign(new Image(1, 1), { src: url("d") }),
     };
-    const sources = Object.values(ways).map((el) => el.src);
     lab.append(ways["в атрибутах"], ways["в стилях"], ways["в атрибутах, но спрятанные"]);
     const normal = make("img", { src: "https://www.gstatic.com/webp/gallery/5.sm.webp" }); lab.append(normal);
     await limit(Promise.all([normal, ...Object.values(ways)].map((el) => el.decode().catch(() => {}))), 5000);
+    const size = ({ src, naturalWidth, naturalHeight }) => ({ "Адрес": src, "Что пришло": naturalWidth ? `картинка ${naturalWidth} × ${naturalHeight}` : undefined, "Время": record(src) && ms(record(src).duration) });
+    note({ "Обычная картинка, для сравнения": size(normal), ...Object.fromEntries(Object.entries(ways).map(([way, image]) => [`Размер 1 × 1 ${way}`, size(image)])) });
     if (!normal.naturalWidth) return info("Обычная картинка тоже не загрузилась");
     const passed = Object.keys(ways).filter((way) => ways[way].naturalWidth > 2);
     return !passed.length ? ok("Не загрузилась ни одна", "Остановлено") : passed.length < 4 ? warn(`Загрузились ${passed.length} из 4`, "Частично", `Прошли картинки с размером: ${passed.join(", ")}.`) : bad("Загрузились все четыре", "Проходит");
   }],
-  ["Метки в ссылках", "Добавки вроде utm_source и fbclid показывают сайту, откуда вы пришли, и помогают связать визит с вашим аккаунтом.", async () => {
+  ["Метки в ссылках", "Добавки вроде utm_source и fbclid показывают сайту, откуда вы пришли, и помогают связать визит с вашим аккаунтом.", async (note) => {
     if (location.protocol === "file:") return info("Работает, только если открыть страницу через сервер");
     const marks = ["utm_source", "utm_campaign", "fbclid", "gclid", "yclid", "msclkid", "mc_eid", "igshid"];
     const answer = new Promise((done) => addEventListener("message", ({ data }) => { if (data?.marks) done(data.marks); }));
     lab.append(make("iframe", { src: `${location.pathname}?marks=1&${marks.map((m) => m + "=x").join("&")}` }));
     const text = await limit(answer, 5000);
+    note({ "Отправлено": marks.map((mark) => mark + "=x"), "Адрес, который увидел сайт": text });
     if (!text) return info("Проверка не ответила", "Нет ответа");
     const left = marks.filter((m) => text.includes(m + "="));
     return !left.length ? ok("Все удалены", "Остановлено") : left.length < marks.length ? warn(`До сайта дошло меток: ${left.length} из ${marks.length}`, "Частично", `Дошли: ${left.join(", ")}.`) : bad(`До сайта дошли все метки: ${marks.length}`, "Проходит", `Проверяются ${marks.join(", ")}.`);
   }],
-  ["Просьба не следить", "Браузер может просить сайты не продавать данные о вас (сигнал Global Privacy Control). В большинстве стран выполнять её они не обязаны.", async () => (navigator.globalPrivacyControl ? ok("Отправляется", "Включена") : info("Не отправляется"))],
+  ["Просьба не следить", "Браузер может просить сайты не продавать данные о вас (сигнал Global Privacy Control). В большинстве стран выполнять её они не обязаны.", async (note) => {
+    note({ "navigator.globalPrivacyControl": navigator.globalPrivacyControl, "navigator.doNotTrack": navigator.doNotTrack });
+    return navigator.globalPrivacyControl ? ok("Отправляется", "Включена") : info("Не отправляется");
+  }],
 ];
 
 /* ---------- Новые методы ---------- */
@@ -632,7 +708,7 @@ async function buildShaders(numbers) {
 // Рисует тяжёлую сцену в фоновом потоке, пока его не остановят.
 function loadGpu() {
   const gl = new OffscreenCanvas(1024, 1024).getContext("webgl");
-  if (!gl) return postMessage("нет");
+  if (!gl) return postMessage("");
   const program = gl.createProgram();
   for (const [type, code] of [[gl.VERTEX_SHADER, "attribute vec2 p; void main() { gl_Position = vec4(p, 0.0, 1.0); }"], [gl.FRAGMENT_SHADER, "precision highp float; void main() { vec3 c = gl_FragCoord.xyx * 0.001; for (int i = 0; i < 400; i++) c = sin(c.yzx * 1.7 + 0.3); gl_FragColor = vec4(c, 1.0); }"]]) {
     const shader = gl.createShader(type);
@@ -651,7 +727,7 @@ function loadGpu() {
   };
   frame();
   while (frame() < 10 && repeats < 2000) repeats *= 2;
-  postMessage("рисую");
+  postMessage("drawing");
   setInterval(() => { for (const end = performance.now() + 30; performance.now() < end;) frame(); }, 0);
 }
 
@@ -692,7 +768,7 @@ const EXTENSIONS = {
 
 // Четвёртое поле: замер времени. Такие проверки идут последними и по одной, чтобы не мешать друг другу.
 const fresh = [
-  ["Метка в кэше видеокарты", "Видеокарта запоминает уже собранные шейдеры, маленькие программы для рисования. Сайт может оставить там метку, а другой прочитает её по скорости сборки. Очистка cookie эту метку не стирает.", async () => {
+  ["Метка в кэше видеокарты", "Видеокарта запоминает уже собранные шейдеры, маленькие программы для рисования. Сайт может оставить там метку, а другой прочитает её по скорости сборки. Очистка cookie эту метку не стирает.", async (note) => {
     const known = Array.from({ length: 6 }, () => 1e6 + Math.floor(Math.random() * 8e7)), unknown = known.map((n) => n + 3);
     if (!await buildShaders(known)) return ok(NO_GL);
     const key = Math.random(), frame = make("iframe", { srcdoc: `<script>(${buildShaders})(${JSON.stringify(known.flatMap((n, i) => [n, unknown[i]]))}).then((times) => parent.postMessage({ key: ${key}, times }, "*"))<\/script>` });
@@ -700,13 +776,16 @@ const fresh = [
     const answer = new Promise((done) => addEventListener("message", ({ data }) => { if (data?.key === key) done(data.times); }));
     lab.append(frame);
     const times = await limit(answer, 12000);
+    note({ "Собрано шейдеров на этой странице": known.length, "Ответ изолированной страницы": times ? `время ${times.length} шейдеров` : undefined });
     if (!times) return info(times === null ? "Изолированной странице видеокарту не дали" : "Проверка не ответила", "Нет ответа");
     const old = middle(times.filter((_, i) => i % 2 === 0)), first = middle(times.filter((_, i) => i % 2));
-    const detail = `Медиана по 6 шейдерам на изолированной странице: уже собранные на этой странице ${ms(old)}, новые ${ms(first)}. Метод ShaderGhost, 2026 год.`;
+    const list = (odd) => times.filter((_, i) => i % 2 === odd).map(ms);
+    note({ "Шейдеры, уже собранные на этой странице": list(0), "Новые шейдеры": list(1), "Медианы": [old, first].map(ms) });
+    const detail = "Метод ShaderGhost, 2026 год.";
     if (first < 3) return info("Шейдеры собираются слишком быстро, разницу не измерить", "Без оценки", detail);
     return old < first * 0.88 ? bad("Другой сайт сможет прочитать метку", "Видно", detail) : ok("Другой сайт метку не увидит", "Закрыто", detail);
   }, true],
-  ["Загрузка видеокарты", "Страница отправляет видеокарте мелкие задания и замечает, когда она занята другим. По рисунку этих задержек исследователи угадывали открытые сайты и видео на YouTube.", async () => {
+  ["Загрузка видеокарты", "Страница отправляет видеокарте мелкие задания и замечает, когда она занята другим. По рисунку этих задержек исследователи угадывали открытые сайты и видео на YouTube.", async (note) => {
     const gl = make("canvas", { width: 16, height: 16 }).getContext("webgl");
     if (!gl || !window.OffscreenCanvas) return ok(NO_GL);
     const pixel = new Uint8Array(4);
@@ -723,58 +802,70 @@ const fresh = [
     await sample(150);
     const calm = await sample(400), worker = inWorker(loadGpu);
     const event = await once(worker, "message", 5000);
-    if (event?.data !== "рисую") { worker.terminate(); return info("Не удалось занять видеокарту для сравнения"); }
+    if (event?.data !== "drawing") { worker.terminate(); return info("Не удалось занять видеокарту для сравнения"); }
     const busy = await sample(500);
     worker.terminate();
-    const detail = `Среднее время одного задания: в покое ${ms(calm)}, пока рисует другой поток ${ms(busy)}. Метод GPUScope, 2026 год. Закрыть его может только сам браузер.`;
+    note({ "Одно задание в покое": ms(calm), "Одно задание, пока рисует другой поток": ms(busy) });
+    const detail = "Метод GPUScope, 2026 год. Закрыть его может только сам браузер.";
     return busy > calm * 1.5 ? bad("Сайт заметит, что видеокарта занята", "Видно", detail) : ok("Задержки почти не меняются", "Закрыто", detail);
   }, true],
-  ["Работа диска", "Сайт без разрешения создаёт на диске большой скрытый файл и читает его. Когда диском пользуются другие программы, чтение замедляется, и по этим задержкам угадывали открытые сайты и программы.", async () => {
+  ["Работа диска", "Сайт без разрешения создаёт на диске большой скрытый файл и читает его. Когда диском пользуются другие программы, чтение замедляется, и по этим задержкам угадывали открытые сайты и программы.", async (note) => {
+    note({ "storage.getDirectory": !!navigator.storage?.getDirectory });
     if (!navigator.storage?.getDirectory) return ok("Браузер не даёт сайту хранить файлы");
     const times = await limit(once(inWorker(timeDisk), "message", 8000), 8000);
-    if (!Array.isArray(times?.data)) return times ? ok("Браузер не даёт сайту хранить файлы", "Скрыто", `Ответ браузера: ${times.data}.`) : info("Проверка не ответила", "Нет ответа");
+    note({ "Ответ хранилища": times?.data && (Array.isArray(times.data) ? "файл создан, записан и удалён" : times.data) });
+    if (!Array.isArray(times?.data)) return times ? ok("Браузер не даёт сайту хранить файлы") : info("Проверка не ответила", "Нет ответа");
     const { quota } = await navigator.storage.estimate(), size = quota / 2 ** 30, [memory, disk] = times.data;
-    const detail = `Хранилище OPFS: до ${number(size, 0)} ГБ без разрешения. Запись 4 КБ: ${ms(memory)}, с ожиданием диска ${ms(disk)}. Метод FROST, 2026 год: файл должен быть больше оперативной памяти. Закрыть его может только сам браузер.`;
+    note({ "Доступно без разрешения": `${number(size)} ГБ`, "Запись 4 КБ в память": ms(memory), "Запись 4 КБ с ожиданием диска": ms(disk) });
+    const detail = "Метод FROST, 2026 год: файл должен быть больше оперативной памяти. Закрыть его может только сам браузер.";
     if (size <= 2) return ok(`Сайту доступно не больше ${number(size)} ГБ, для метода этого мало`, "Закрыто", detail);
     if (disk > 0.1 && disk > memory * 3) return bad(`Сайт видит, сколько длится запись на диск: ${ms(disk)}`, "Видно", detail);
     return size > (navigator.deviceMemory ?? 16) ? bad(`Сайт может без спроса занять до ${number(size, 0)} ГБ`, "Возможно", detail) : warn(`Сайт может занять до ${number(size, 0)} ГБ, этого хватит не на каждом компьютере`, "Частично", detail);
   }, true],
-  ["Класс процессора", "Chrome с версии 152 сообщает сайтам, насколько мощный у вас процессор, числом от 1 до 4.", async () => {
+  ["Класс процессора", "Chrome с версии 152 сообщает сайтам, насколько мощный у вас процессор, числом от 1 до 4.", async (note) => {
+    note({ "navigator.cpuPerformance": navigator.cpuPerformance });
     if (!("cpuPerformance" in navigator)) return ok("Браузер не сообщает");
-    return navigator.cpuPerformance ? bad(`Класс ${navigator.cpuPerformance} из 4`, "Видно", "Свойство navigator.cpuPerformance.") : ok("Браузер отвечает «неизвестно»");
+    return navigator.cpuPerformance ? bad(`Класс ${navigator.cpuPerformance} из 4`) : ok("Браузер отвечает «неизвестно»");
   }],
-  ["Встроенный ИИ", "В новых версиях Chrome есть своя языковая модель, но только на мощных компьютерах. Сайт может спросить, доступна ли она.", async () => {
+  ["Встроенный ИИ", "В новых версиях Chrome есть своя языковая модель, но только на мощных компьютерах. Сайт может спросить, доступна ли она.", async (note) => {
+    note({ "window.LanguageModel": !!window.LanguageModel });
     if (!window.LanguageModel?.availability) return ok("Браузер не сообщает");
-    const answer = await limit(LanguageModel.availability().catch((e) => e.name), 4000, "нет ответа"), detail = `Ответ LanguageModel.availability(): ${answer}.`;
-    return ["available", "downloadable", "downloading"].includes(answer) ? bad("Доступен: значит, компьютер мощный", "Видно", detail) : warn("Недоступен: сайт узнаёт и это", "Частично", detail);
+    const answer = await limit(LanguageModel.availability().catch((e) => e.name), 4000, "нет ответа");
+    note({ "LanguageModel.availability()": answer });
+    return ["available", "downloadable", "downloading"].includes(answer) ? bad("Доступен: значит, компьютер мощный") : warn("Недоступен: сайт узнаёт и это");
   }],
-  ["Установленные расширения", "Сайт пробует открыть файлы популярных расширений. Если файл открылся, расширение у вас стоит. Так LinkedIn проверял тысячи расширений.", async () => {
-    if ("mozInnerScreenX" in window) return ok("В Firefox у расширений случайные адреса, так их не найти");
+  ["Установленные расширения", "Сайт пробует открыть файлы популярных расширений. Если файл открылся, расширение у вас стоит. Так LinkedIn проверял тысячи расширений.", async (note) => {
+    if ("mozInnerScreenX" in window) { note({ "Адрес файла расширения": "moz-extension://случайный номер/…" }); return ok("В Firefox у расширений случайные адреса, так их не найти"); }
     const names = Object.keys(EXTENSIONS);
     const found = (await Promise.all(names.map((name) => limit(fetch(`chrome-extension://${EXTENSIONS[name]}`).then(() => name, () => ""), 4000, "")))).filter(Boolean);
-    return found.length ? bad(`Сайт видит: ${found.join(", ")}`) : info(`Не найдено ни одного из ${names.length} проверенных`, "Без оценки", `Проверены: ${names.join(", ")}. Другие расширения сайт может найти.`);
+    note(Object.fromEntries(names.map((name) => [name, found.includes(name) ? "файл открылся" : "файл не открылся"])));
+    return found.length ? bad(`Сайт видит: ${found.join(", ")}`) : info(`Не найдено ни одного из ${names.length} проверенных`, "Без оценки", "Другие расширения сайт может найти.");
   }],
-  ["Программы на компьютере", "Сайт может обратиться к программам на вашем устройстве через адрес 127.0.0.1. Так приложения Meta и Яндекса на Android связывали посещённые сайты с аккаунтом.", async () => {
+  ["Программы на компьютере", "Сайт может обратиться к программам на вашем устройстве через адрес 127.0.0.1. Так приложения Meta и Яндекса на Android связывали посещённые сайты с аккаунтом.", async (note) => {
+    note({ "Адрес этой страницы": location.origin });
     if (["localhost", "127.0.0.1", ""].includes(location.hostname)) return info("Проверяется только на странице из интернета");
     for (const name of ["loopback-network", "local-network-access"]) {
       const access = await navigator.permissions?.query({ name }).catch(() => null);
-      if (access) return access.state === "granted" ? bad("Вы разрешили этому сайту доступ", "Открыто") : ok(access.state === "denied" ? "Доступ запрещён" : "Браузер сначала спросит разрешение", "Закрыто", `Разрешение ${name}: ${access.state}.`);
+      note({ [`permissions.query("${name}")`]: access?.state });
+      if (access) return access.state === "granted" ? bad("Вы разрешили этому сайту доступ", "Открыто") : ok(access.state === "denied" ? "Доступ запрещён" : "Браузер сначала спросит разрешение", "Закрыто");
     }
     const start = performance.now();
     await limit(fetch("http://127.0.0.1:12387/", { mode: "no-cors" }).catch(() => {}), 4000);
-    const time = performance.now() - start, detail = `Попытка соединения с портом 12387 длилась ${ms(time)}.`;
+    const time = performance.now() - start;
+    note({ "Запрос": "http://127.0.0.1:12387/", "Время до отказа": ms(time) });
     // Windows отвечает о закрытом порте не раньше чем через полсекунды, поэтому быстрый отказ значит, что запрос остановили.
-    if (time > 200) return bad("Браузер пропускает такие запросы", "Открыто", detail);
-    return navigator.userAgent.includes("Windows") ? ok("Запрос остановлен", "Закрыто", detail) : info("На этой системе не отличить запрет от закрытого порта", "Без оценки", detail);
+    if (time > 200) return bad("Браузер пропускает такие запросы", "Открыто");
+    return navigator.userAgent.includes("Windows") ? ok("Запрос остановлен", "Закрыто") : info("На этой системе не отличить запрет от закрытого порта");
   }],
 ];
 
 // Спрашивает внешнюю службу, поэтому только по кнопке.
-const dns = [["DNS-серверы", "DNS находит адрес сайта по его имени, и владелец сервера видит, какие сайты вы открываете. Если это ваш провайдер, запросы идут мимо VPN.", async () => {
+const dns = [["DNS-серверы", "DNS находит адрес сайта по его имени, и владелец сервера видит, какие сайты вы открываете. Если это ваш провайдер, запросы идут мимо VPN.", async (note) => {
   const id = (await fetch("https://bash.ws/id").then((r) => r.text())).trim();
   await limit(Promise.all(Array.from({ length: 8 }, (_, i) => fetch(`https://${i}.${id}.bash.ws/`, { mode: "no-cors" }).catch(() => {}))), 8000);
   const answer = await fetch(`https://bash.ws/dnsleak/test/${id}?json`).then((r) => r.json());
   const { country } = await visit, servers = answer.filter((x) => x.type === "dns");
+  note({ "Запрошены адреса": `0–7.${id}.bash.ws`, "Замечено серверов": servers.length, ...Object.fromEntries(servers.map((x) => [x.ip, { "Владелец": x.org || x.asn, "Страна": countryName(x.country.toUpperCase()) }])) });
   if (!servers.length) return info("Сервис не увидел запросов", "Нет ответа");
   const text = [...new Set(servers.map((x) => `${x.org || x.asn || "неизвестный"}, ${countryName(x.country.toUpperCase())}`))].slice(0, 6).join("; ");
   if (servers.every((x) => x.country.toUpperCase() === country)) return ok(text, "Нет утечки");
@@ -784,8 +875,10 @@ const dns = [["DNS-серверы", "DNS находит адрес сайта п
 
 /* ---------- Заметна ли сама защита ---------- */
 
+const SIGNALS = { gl: "Параметры видеокарты", screen: "Экран", memory: "Оперативная память", system: "Точная версия системы", keys: "Раскладка клавиатуры", audio: "Обработка звука", canvas: "Рисунок (Canvas)", cores: "Потоки процессора" };
+
 const traces = [
-  ["Следы защиты", "Чтобы скрыть отпечаток, защита меняет встроенные функции браузера. Сайт может это заметить и понять, что данные подменены.", async () => {
+  ["Следы защиты", "Чтобы скрыть отпечаток, защита меняет встроенные функции браузера. Сайт может это заметить и понять, что данные подменены.", async (note) => {
     const list = [[HTMLCanvasElement.prototype, "toDataURL"], [HTMLCanvasElement.prototype, "toBlob"], [CanvasRenderingContext2D.prototype, "getImageData"], [CanvasRenderingContext2D.prototype, "measureText"],
       [WebGLRenderingContext.prototype, "getParameter"], [WebGLRenderingContext.prototype, "readPixels"], [AudioBuffer.prototype, "getChannelData"], [AudioBuffer.prototype, "copyFromChannel"], [AnalyserNode.prototype, "getFloatFrequencyData"],
       [Date.prototype, "getTimezoneOffset"], [Intl.DateTimeFormat.prototype, "resolvedOptions"], [Element.prototype, "getBoundingClientRect"], [window, "Worker"], [window, "WebSocket"], [window, "RTCPeerConnection"], [navigator.mediaDevices, "enumerateDevices"]];
@@ -797,11 +890,13 @@ const traces = [
       try { Object.setPrototypeOf(value, Object.create(value)); Object.setPrototypeOf(value, parent); return true; } catch { return false; } // у настоящей функции здесь ошибка
     };
     const found = list.filter(([object, name]) => isChanged(object, name)).map(([, name]) => name);
+    note(Object.fromEntries(list.map(([, name]) => [name, found.includes(name) ? "изменена" : "настоящая"])));
     return found.length ? warn(`Сайт заметит ${plural(found.length, "подмену", "подмены", "подмен")}`, "Заметно", `Изменены функции: ${found.join(", ")}.`) : ok("Не найдены", "Незаметно");
   }],
-  ["Узнают ли вас снова", "Страница сравнивает ваши признаки с прошлой проверкой. Если они те же, сайт узнает вас и без cookie.", async () => {
+  ["Узнают ли вас снова", "Страница сравнивает ваши признаки с прошлой проверкой. Если они те же, сайт узнает вас и без cookie.", async (note) => {
     await Promise.all(jobs.filter((job) => job.group !== traces && job.auto && !job.slow).map((job) => job.done));
     const keys = Object.keys(now);
+    note(Object.fromEntries(keys.map((key) => [SIGNALS[key] ?? key, key in before ? before[key] === now[key] ? "то же самое" : `было ${before[key]}, стало ${now[key]}` : "прошлой проверки нет"])));
     if (!Object.keys(before).length) return info("Нажмите «Проверить ещё раз», чтобы сравнить два захода");
     const same = keys.filter((key) => before[key] === now[key]).length;
     return same === keys.length ? bad(`Все признаки те же, что в прошлый раз: ${keys.length}`, "Узнают") : warn(`Изменились ${keys.length - same} из ${keys.length} признаков`, "Могут узнать");
@@ -813,7 +908,7 @@ const traces = [
 // Просим браузер загрузить, но не выполнить. Возвращает: загрузилось, остановлено или не ответило.
 const ways = {
   script: (url) => new Promise((done) => { const link = make("link", { rel: "preload", as: "script", href: url, onload: () => done(true), onerror: () => done(false) }); document.head.append(link); }),
-  image: (url) => new Promise((done) => { const image = new Image(); image.onload = () => done(true); image.onerror = () => done(false); image.src = url; }),
+  image: (url) => new Promise((done) => { const image = new Image(); image.onload = () => { pictures.set(url, `${image.naturalWidth} × ${image.naturalHeight}`); done(true); }; image.onerror = () => done(false); image.src = url; }),
   request: (url) => fetch(url, { mode: "no-cors", cache: "no-store", credentials: "omit" }).then(() => true, () => false),
   // Содержимое чужого фрейма закрыто, поэтому смотрим, пришёл ли ответ. Работает для адресов, которые это разрешают.
   frame: async (url) => {
@@ -824,19 +919,38 @@ const ways = {
     return "late";
   },
 };
+const pictures = new Map(); // размеры пришедших картинок
 const record = (url) => performance.getEntriesByName(url).at(-1);
 const online = visit.then(({ ip }) => !!ip || ways.request("https://www.gstatic.com/generate_204"));
 async function load(way, url) {
-  if (!await online) return "offline";
+  if (!await online) return { result: "offline" };
   const start = performance.now();
   url = new URL(url + (url.includes("?") ? "&" : "?") + "check=" + Math.random()).href; // не из кэша
   let loaded = await limit(ways[way](url), 9000, "late");
   // Firefox и часть блокировщиков сообщают об успехе и для остановленного. Но из сети за 3 мс ничего не приходит.
   if (loaded === true) { await sleep(50); if (record(url)?.duration < 3) loaded = false; }
-  return loaded === true ? "loaded" : loaded === "late" || performance.now() - start > 2500 ? "late" : "stopped";
+  const time = record(url)?.duration || performance.now() - start;
+  return { url, time, result: loaded === true ? "loaded" : loaded === "late" || performance.now() - start > 2500 ? "late" : "stopped" };
 }
-const advert = (name, about, ...items) => [name, about, async () => {
-  const results = await Promise.all(items.map(async ([way, url]) => ({ host: new URL(url).hostname.replace(/^www\./, ""), result: await load(way, url) })));
+// Что внутри ответа. Читаем только по кнопке и только если он уже приходил, по возможности из кэша. Код не запускается.
+async function read(url) {
+  const answer = await limit(fetch(url, { cache: "force-cache", credentials: "omit" }).catch(() => null), 9000, null);
+  if (!answer) return { "Содержимое": "пришло, но сервер не разрешает странице его прочитать" };
+  const file = await answer.blob(), type = answer.headers.get("content-type") ?? "";
+  return { "Код ответа": answer.status, "Тип": type, "Размер": file.size < 1024 ? `${file.size} байт` : `${number(file.size / 1024, 1)} КБ`,
+    ...(answer.headers.has("last-modified") && { "Дата файла": answer.headers.get("last-modified") }),
+    ...(/text|script|json|xml/.test(type) && file.size && { "Начало файла": (await file.slice(0, 160).text()).replace(/\s+/g, " ").trim() + (file.size > 160 ? "…" : "") }) };
+}
+const READ = Symbol("read");
+const WAYS = { script: "файл скрипта", image: "картинка", request: "запрос из кода", frame: "вложенная страница" };
+const RESULTS = { loaded: "пришёл", stopped: "остановлен, данные не пришли", late: "сервер не ответил, данные не пришли", offline: "нет связи с интернетом" };
+const advert = (name, about, ...items) => [name, about, async (note) => {
+  note(Object.fromEntries(items.map(([way, url]) => [url, { "Что запрошено": WAYS[way] }]))); // порядок как в списке, а не как пришли
+  const results = await Promise.all(items.map(async ([way, url]) => {
+    const { result, time, url: sent } = await load(way, url);
+    note({ [url]: { "Что запрошено": WAYS[way], "Ответ": RESULTS[result], "Время": time && ms(time), ...(pictures.has(sent) && { "Размер картинки": pictures.get(sent) }), ...(result === "loaded" && { [READ]: () => read(sent) }) } });
+    return { host: new URL(url).hostname.replace(/^www\./, ""), result };
+  }));
   const hosts = (kind) => [...new Set(results.filter((r) => r.result === kind).map((r) => r.host))];
   if (results.some((r) => r.result === "offline")) return info("Нет связи с интернетом", "Нет ответа");
   const loaded = hosts("loaded"), stopped = hosts("stopped"), late = hosts("late");
@@ -885,12 +999,13 @@ const social = [
 ];
 
 // Блокировщик может прятать рекламу, которая уже есть на странице.
-const hidden = (name, hint, html) => [name, hint, async () => {
+const hidden = (name, hint, html) => [name, hint, async (note) => {
   const box = make("div", { innerHTML: html }); lab.append(box);
-  const parts = [...box.children];
+  const parts = [...box.children], tags = parts.map((el) => el.outerHTML.replace(/><.*$/, ">"));
   for (const el of parts) { el.style.minHeight = "40px"; el.textContent ||= "Реклама"; }
   await sleep(1200);
-  const gone = parts.filter((el) => !el.isConnected || !el.offsetHeight || getComputedStyle(el).visibility === "hidden").length;
+  const isGone = (el) => !el.isConnected || !el.offsetHeight || getComputedStyle(el).visibility === "hidden", gone = parts.filter(isGone).length;
+  note(Object.fromEntries(parts.map((el, i) => [tags[i], !el.isConnected ? "удалён со страницы" : isGone(el) ? `скрыт стилем, display: ${getComputedStyle(el).display}` : `виден, высота в точках: ${el.offsetHeight}`])));
   return gone === parts.length ? ok(`Скрыты все образцы: ${gone}`) : gone ? warn(`Скрыто образцов: ${gone} из ${parts.length}`) : bad(`Видны все образцы: ${parts.length}`);
 }];
 const cosmetic = [
@@ -908,40 +1023,47 @@ const annoying = [
 ];
 
 const behavior = [
-  ["Новое окно", "Страница пробует сама открыть окно, как это делает всплывающая реклама.", async () => {
+  ["Новое окно", "Страница пробует сама открыть окно, как это делает всплывающая реклама.", async (note) => {
     const opened = window.open("about:blank", "_blank", "width=200,height=200");
+    note({ "window.open()": opened ? "окно открыто" : "окна нет" });
     opened?.close();
     return opened ? bad("Окно открылось", "Проходит") : ok("Браузер не дал его открыть", "Остановлено");
   }],
-  ["Включение звука", "Страница пробует включить звук, как это делает видеореклама. В проверке вместо звука тишина.", async () => {
+  ["Включение звука", "Страница пробует включить звук, как это делает видеореклама. В проверке вместо звука тишина.", async (note) => {
     const wav = new Uint8Array(44 + 8000); const view = new DataView(wav.buffer);
     [[0, 0x52494646], [8, 0x57415645], [12, 0x666d7420], [36, 0x64617461]].forEach(([at, v]) => view.setUint32(at, v));
     view.setUint32(4, 8036, true); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true); view.setUint32(24, 8000, true); view.setUint32(28, 8000, true); view.setUint16(32, 1, true); view.setUint16(34, 8, true); view.setUint32(40, 8000, true);
     wav.fill(128, 44); // тишина
     const sound = new Audio(URL.createObjectURL(new Blob([wav], { type: "audio/wav" })));
     const played = await limit(sound.play().then(() => true, (e) => e.name), 3000, "нет ответа");
+    note({ "Что включалось": "WAV, 1 секунда тишины", "audio.play()": played === true ? "звук пошёл" : played });
     sound.pause();
-    return played === true ? bad("Звук включился", "Проходит") : played === "NotAllowedError" ? ok("Браузер не дал его включить", "Остановлено") : info("Проверить не получилось", "Нет ответа", String(played));
+    return played === true ? bad("Звук включился", "Проходит") : played === "NotAllowedError" ? ok("Браузер не дал его включить", "Остановлено") : info("Проверить не получилось", "Нет ответа");
   }],
-  ["Полный экран", "Мошеннические страницы разворачиваются на весь экран и изображают сообщение системы.", async () => {
-    const result = await limit(Promise.resolve(document.documentElement.requestFullscreen?.()).then(() => !!document.fullscreenElement, () => false), 3000, false);
+  ["Полный экран", "Мошеннические страницы разворачиваются на весь экран и изображают сообщение системы.", async (note) => {
+    const result = await limit(Promise.resolve(document.documentElement.requestFullscreen?.()).then(() => !!document.fullscreenElement, (e) => { note({ "requestFullscreen()": `${e.name}: ${e.message}` }); return false; }), 3000, false);
+    note({ "document.fullscreenElement": result });
     if (result) document.exitFullscreen();
     return result ? bad("Страница развернулась", "Проходит") : ok("Браузер не дал развернуться", "Остановлено");
   }],
-  ["Чтение буфера обмена", "В буфере могут оказаться пароли. Проверяется только разрешение, сам текст страница не читает.", async () => {
+  ["Чтение буфера обмена", "В буфере могут оказаться пароли. Проверяется только разрешение, сам текст страница не читает.", async (note) => {
+    note({ "navigator.clipboard.readText": !!navigator.clipboard?.readText });
     if (!navigator.clipboard?.readText) return ok("Браузер не даёт читать", "Остановлено");
     const { state } = await navigator.permissions.query({ name: "clipboard-read" }).catch(() => ({ state: "prompt" }));
+    note({ "permissions.query(\"clipboard-read\")": state });
     return state === "granted" ? bad("Этой странице чтение разрешено", "Проходит") : ok("Без разрешения сайт его не прочитает", "Остановлено"); // сам текст не читаем
   }],
-  ["Запрос на уведомления", "Может ли сайт показать окно с просьбой разрешить уведомления.", async () => {
+  ["Запрос на уведомления", "Может ли сайт показать окно с просьбой разрешить уведомления.", async (note) => {
     const state = window.Notification?.permission ?? "denied";
+    note({ "Notification.permission": window.Notification?.permission });
     return state === "denied" ? ok("Сайт спросить не может", "Остановлено") : state === "granted" ? info("Вы уже разрешили их этой странице") : info("Сайт может спросить");
   }],
 ];
 
-const click = [["Второе окно", "Рекламная вкладка часто открывается вместе с нужной. Хорошая защита пропустит только одну.", async () => {
+const click = [["Второе окно", "Рекламная вкладка часто открывается вместе с нужной. Хорошая защита пропустит только одну.", async (note) => {
   const opened = [window.open("about:blank", "_blank", "width=200,height=200"), window.open("about:blank", "_blank", "width=200,height=200")];
   const count = opened.filter(Boolean).length;
+  note(Object.fromEntries(opened.map((w, i) => [`window.open() ${i + 1}`, w ? "окно открыто" : "окна нет"])));
   opened.forEach((w) => w?.close()); window.focus();
   return count > 1 ? bad("Открылись оба окна", "Проходит") : ok(count ? "Открылось только первое" : "Не открылось ни одного", "Остановлено");
 }]];
@@ -1023,20 +1145,27 @@ const ask = () => (known ??= (async () => {
   if (!own) return null;
   const isFirefox = own.base === "firefox";
   const system = /Mac/.test(navigator.platform) ? "mac" : /Win/.test(navigator.platform) ? "win" : /Android/.test(navigator.userAgent) ? "android" : "linux";
+  const source = isFirefox ? "https://product-details.mozilla.org/1.0/firefox_versions.json" : `https://versionhistory.googleapis.com/v1/chrome/platforms/${system}/channels/stable/versions?pageSize=1`;
+  const product = isFirefox ? "cpe:2.3:a:mozilla:firefox" : "cpe:2.3:a:google:chrome";
   const [latest, base, bulletins] = await Promise.all([
-    isFirefox ? json("https://product-details.mozilla.org/1.0/firefox_versions.json") : json(`https://versionhistory.googleapis.com/v1/chrome/platforms/${system}/channels/stable/versions?pageSize=1`).then(({ versions }) => versions[0].version),
-    nvd(isFirefox ? "cpe:2.3:a:mozilla:firefox" : "cpe:2.3:a:google:chrome", own.version),
+    isFirefox ? json(source) : json(source).then(({ versions }) => versions[0].version),
+    nvd(product, own.version),
     isFirefox ? mozilla(own.version) : new Map(),
   ]);
   const list = base.map((cve) => ({ ...cve, ...bulletins.get(cve.id) })).concat([...bulletins.values()].filter(({ id }) => !base.some((cve) => cve.id === id)));
   // Сборка ESR выходит со старым номером и своими исправлениями, а точную версию сайтам не говорит.
   const esr = isFirefox && [latest.FIREFOX_ESR, latest.FIREFOX_ESR115, latest.FIREFOX_ESR_NEXT].some((text) => text && parseInt(text) === parseInt(own.version));
-  return { ...own, esr, latest: isFirefox ? latest.LATEST_FIREFOX_VERSION : latest, all: sortOut(list, own.version),
+  const newestVersion = isFirefox ? latest.LATEST_FIREFOX_VERSION : latest;
+  const facts = { "Что видит сайт": `${own.name} ${own.version}`, [source]: { "Последняя версия": newestVersion }, "https://services.nvd.nist.gov/rest/json/cves/2.0": { "Что запрошено": `${product}, versionStart=${own.version}`, "Пришло подходящих CVE": base.length, "Из них в списке CISA": base.filter((cve) => cve.attacked).length },
+    ...(isFirefox && { "https://github.com/mozilla/foundation-security-advisories": { "Пришло подходящих CVE": bulletins.size } }) };
+  return { ...own, esr, facts, latest: newestVersion, all: sortOut(list, own.version),
     attacked: sortOut(list.filter((cve) => cve.attacked), own.version) };
 })().catch((e) => { known = undefined; throw e; }));
 
-const compare = (answer) => async () => {
+const compare = (answer) => async (note) => {
+  note({ "navigator.userAgent": navigator.userAgent });
   const data = await ask();
+  note(data?.facts);
   if (!data) return info("Умеем сверять только Firefox и браузеры на основе Chromium");
   if (data.esr) return info(`Похоже на Firefox ESR ${data.version}: точную версию он сайтам не сообщает`, "Без оценки", `Сверьте сами: в меню «Справка», «О Firefox» должна быть последняя версия ESR.`);
   return answer(data);
@@ -1056,13 +1185,15 @@ const holes = [
   })],
   ["Уязвимости вашей версии", "Все известные ошибки, которые есть в вашей версии браузера. В более новой они исправлены.", compare(found("all"))],
   ["Используются в атаках", "Те же ошибки, но из списка CISA: через них уже взламывали настоящих людей. Любая из них опасна.", compare(found("attacked"))],
-  ["Проверка на деле: CVE-2026-6770", "Единственная ошибка из списка, которую можно безопасно проверить вживую. Firefox до версии 150 возвращал список баз сайта в порядке, одинаковом для всех сайтов, и по нему узнавали пользователей приватных окон и Tor.", async () => {
+  ["Проверка на деле: CVE-2026-6770", "Единственная ошибка из списка, которую можно безопасно проверить вживую. Firefox до версии 150 возвращал список баз сайта в порядке, одинаковом для всех сайтов, и по нему узнавали пользователей приватных окон и Tor.", async (note) => {
+    note({ "indexedDB.databases": !!indexedDB.databases });
     if (!indexedDB.databases) return ok("Ошибки нет", "Закрыта", "Браузер не показывает список баз.");
     const names = Array.from({ length: 10 }, () => "check-" + Math.random().toString(36).slice(2));
     const wait = (request) => new Promise((done) => { request.onsuccess = request.onerror = request.onblocked = () => done(request.result); });
     for (const name of names) (await wait(indexedDB.open(name)))?.close();
     const order = (await indexedDB.databases()).map(({ name }) => name).filter((name) => names.includes(name)).join();
     for (const name of names) await wait(indexedDB.deleteDatabase(name));
+    note({ "Созданы базы": names, "indexedDB.databases()": order.split(",").filter(Boolean) });
     if (!order) return ok("Ошибки нет", "Закрыта", "Браузер вернул пустой список.");
     return order === names.join() || order === [...names].sort().join() ? ok("Ошибки нет", "Закрыта", "Базы возвращаются в обычном порядке.") : bad("Ошибка есть, обновите браузер", "Открыта", "Базы возвращаются в особенном порядке. Исправлено в Firefox 150.");
   }],
@@ -1125,6 +1256,8 @@ function show(job, { kind, value, state, detail, ask, secret, list = [], found }
   job.row.lastChild.textContent = job.answer.textContent = value;
   job.detailLine.textContent = detail ?? "";
   showList(job.listBox, list);
+  job.factsButton.hidden = !Object.keys(job.facts ?? {}).length;
+  if (!job.factsBox.hidden) drawFacts(job);
   if (found !== undefined) { $("score-holes").textContent = found; $("score-holes").nextSibling.textContent = "найдено"; }
   if (ask) {
     const [question, answers] = ask;
@@ -1151,10 +1284,39 @@ function count() {
   $("progress").hidden = ready === auto.length;
 }
 
-const start = (job) => (job.done = limit(Promise.resolve().then(job.run), 20000, info("Нет ответа")).catch((e) => info(`Не получилось: ${e.message}`)).then((result) => show(job, result)));
+// Технические подробности: слева что спросили, справа что пришло.
+function drawFacts({ facts, factsBox }) {
+  const lines = (list) => Object.entries(list).flatMap(([name, value]) => (value?.constructor === Object
+    ? [make("dt", { className: "whole", textContent: name }), ...lines(value)] : [make("dt", { textContent: name }), make("dd", { textContent: plain(value) })]));
+  factsBox.replaceChildren(...lines(facts));
+}
+async function openFacts(job, open) {
+  job.factsBox.hidden = !open;
+  job.factsButton.setAttribute("aria-expanded", open);
+  if (!open) return;
+  const unread = Object.values(job.facts).filter((fact) => fact?.[READ]);
+  const reading = unread.map(async (fact) => {
+    const answer = fact[READ]();
+    delete fact[READ];
+    fact["Содержимое"] = "читаю…";
+    const found = await answer.catch(() => ({ "Содержимое": "прочитать не удалось" }));
+    delete fact["Содержимое"]; // на его место встанет ответ
+    Object.assign(fact, found);
+  });
+  drawFacts(job);
+  if (reading.length) { await Promise.all(reading); drawFacts(job); }
+}
 
-function turn({ more, row, button }, open) {
+function begin(job) {
+  job.facts = {};
+  return job.run((facts) => Object.assign(job.facts, facts));
+}
+const start = (job) => (job.done = limit(Promise.resolve(job).then(begin), 20000, info("Нет ответа")).catch((e) => { job.facts["Ошибка"] = e.message; return info(`Не получилось: ${e.message}`); }).then((result) => show(job, result)));
+
+function turn(job, open) {
+  const { more, row, button } = job;
   more.hidden = !open;
+  if (!open) openFacts(job, false);
   row.classList.toggle("open", open);
   button.setAttribute("aria-expanded", open);
 }
@@ -1163,7 +1325,9 @@ function addTest([name, why, run, slow], part, group, manual) {
   button.setAttribute("aria-expanded", false);
   const row = make("div", { className: "item wait" }, sign("wait", manual ? "Не проверено" : "Проверяю"), button, make("span", { className: "value" }));
   const answer = make("p", { className: "answer" }), detailLine = make("p", { className: "detail" }), listBox = make("div");
-  const more = make("div", { className: "more", hidden: true }, answer, make("p", { textContent: why }), detailLine, listBox);
+  const factsBox = make("dl", { className: "facts", hidden: true }), factsButton = make("button", { className: "tell", textContent: "Технические подробности", hidden: true, onclick: () => openFacts(job, factsBox.hidden) });
+  factsButton.setAttribute("aria-expanded", false);
+  const more = make("div", { className: "more", hidden: true }, answer, make("p", { textContent: why }), detailLine, listBox, factsButton, factsBox);
   row.addEventListener("click", ({ target }) => {
     if (target.closest(".ask") || getSelection().toString()) return; // ответ на вопрос или выделение текста
     const open = more.hidden, top = row.getBoundingClientRect().top;
@@ -1171,7 +1335,7 @@ function addTest([name, why, run, slow], part, group, manual) {
     turn(job, open);
     scrollBy(0, row.getBoundingClientRect().top - top); // нажатая строка остаётся под курсором
   });
-  const job = { name, button, run, row, more, answer, detailLine, listBox, part, group, auto: !manual, slow };
+  const job = { name, button, run, row, more, answer, detailLine, listBox, factsButton, factsBox, part, group, auto: !manual, slow };
   jobs.push(job);
   return job;
 }
@@ -1262,7 +1426,8 @@ $("again").addEventListener("click", () => location.reload());
 $("copy").addEventListener("click", async ({ target }) => {
   const lines = groups.flatMap(({ title, own }) => ["", title, ...own.map((job) => {
     const { list = [] } = job, rest = list.length - 10; // длинный список CVE сокращаем
-    const answer = job.secret ? "" : [job.value, job.detail, ...list.slice(0, 10).map(describeCve), rest > 0 && `и ещё ${rest}`].filter(Boolean).join(". ").replaceAll("\n", ". ");
+    const facts = Object.entries(job.facts ?? {}).filter(([, value]) => value?.constructor !== Object).map(([name, value]) => `${name}: ${plain(value).slice(0, 200)}`).join("; ");
+    const answer = job.secret ? "" : [job.value, job.detail, facts, ...list.slice(0, 10).map(describeCve), rest > 0 && `и ещё ${rest}`].filter(Boolean).join(". ").replaceAll("\n", ". ");
     return `${job.state ?? "Не проверено"}: ${job.name}${answer && ` (${answer})`}`;
   })]);
   const text = [`Защита от трекинга: ${$("score-print").textContent}`, `Защита от рекламы: ${$("score-ads").textContent}`, ...lines].join("\n");

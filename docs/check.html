@@ -117,6 +117,15 @@
   .cves li { display: grid; grid-template-columns: 160px 120px minmax(0, 1fr); gap: 0 12px; }
   .cves a { color: light-dark(#1f45ff, #a9b8ff); }
   .cves .critical, .cves .high { color: var(--bad); }
+  .more .tell { display: block; margin-top: 10px; padding: 2px 12px; background: var(--paper); color: var(--soft); font-size: 14px; font-weight: 400; }
+  .more .tell::after { content: ""; display: inline-block; width: 6px; height: 6px; margin-left: 8px; border: solid; border-width: 0 1.5px 1.5px 0; transform: translateY(-3px) rotate(45deg); }
+  .more .tell[aria-expanded=true]::after { transform: rotate(-135deg); }
+  .more .tell[hidden] + .facts { display: none; }
+  .facts { display: grid; grid-template-columns: minmax(0, 240px) minmax(0, 1fr); gap: 4px 16px; margin: 12px 0 0; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+  .facts dt { color: var(--soft); }
+  .facts dd { margin: 0; }
+  .facts .whole { grid-column: 1 / -1; color: var(--ink); font-weight: 600; }
+  .facts dd + .whole { margin-top: 10px; }
   .more .all { margin-top: 10px; padding: 4px 14px; background: var(--paper); font-size: 15px; }
 
   .problems :is(.item.ok, .item.info, .item.wait), .problems :is(.item.ok, .item.info, .item.wait) + .more, .problems .calm { display: none; }
@@ -135,6 +144,8 @@
     .item .value { grid-column: 2; grid-row: 2; font-size: 15px; }
     .more, .short .more { margin-inline: 12px; }
     .ask { margin-left: 0; }
+    .facts { grid-template-columns: minmax(0, 1fr); gap: 0; }
+    .facts dd { margin-bottom: 6px; }
     .cves li { grid-template-columns: minmax(0, 1fr) auto; }
     .cves li span:last-child { grid-column: 1 / -1; margin-bottom: 6px; color: var(--soft); }
   }
@@ -179,7 +190,7 @@ function hash(text) {
   return (h >>> 0).toString(16).padStart(8, "0");
 }
 
-// detail: технические подробности, видны в раскрытой строке.
+// detail: уточнение к ответу, видно в раскрытой строке.
 const ok = (value, state = "Hidden", detail = "") => ({ kind: "ok", value, state, detail });
 const bad = (value, state = "Visible", detail = "") => ({ kind: "bad", value, state, detail });
 const warn = (value, state = "Partly", detail = "") => ({ kind: "warn", value, state, detail });
@@ -280,6 +291,13 @@ function elsewhere(key, protectedHere, same) {
   return protectedHere && leaks.length ? leaks.map((name) => PLACE_NAMES[name]).join(", ") : "";
 }
 
+// Технические подробности. Каждая проверка получает note и записывает туда, что спросила и что пришло:
+// note({ "название": значение }). Вложенный объект показывается отдельным блоком и в отчёт не попадает.
+const HERE = { page: "Page", frame: "Embedded page", sandbox: "Sandboxed page", worker: "Background worker", file: "Background worker from a file" };
+const everywhere = (key, text = (value) => value) => Object.fromEntries(Object.entries(HERE).map(([name, title]) => [title, seen[name]?.[key] === undefined ? undefined : text(seen[name][key])]));
+const differing = (count) => (count ? `different from the rest: ${count}` : "all the same");
+const plain = (value) => (value === undefined || value === null || value === "" ? "nothing received" : value === true ? "yes" : value === false ? "no" : !Array.isArray(value) ? String(value) : value.length ? value.join(", ") : "empty");
+
 /* ---------- Отпечатки: рисование, звук, шрифты ---------- */
 
 const FONTS = ["Arial", "Arial Black", "Bahnschrift", "Book Antiqua", "Bookman Old Style", "Calibri", "Cambria", "Candara", "Cascadia Code", "Century Gothic", "Comic Sans MS", "Consolas",
@@ -291,8 +309,10 @@ const SAMPLE = "mmMwWLliI0O&1 \u0416\u0449";
 const listFonts = (found) => `Found ${found.length} of ${FONTS.length} tested`;
 
 function noiseTest(key, exact, noisy) {
-  return async () => {
+  return async (note) => {
     await ready;
+    note({ "What is drawn": "a 32 × 32 square of one color, all 1024 pixels should be the same", ...everywhere(key, differing) });
+    if (key === "canvasNoise") note({ "Fingerprint of a drawing with text": seen.page?.canvasHash?.toString(16) });
     if (key === "canvasNoise") changed("canvas", String(seen.page?.canvasHash));
     const noise = seen.page?.[key];
     if (noise === undefined) return ok("The browser won’t let it be read");
@@ -307,17 +327,18 @@ const gpuName = (text) => text.replace(/^ANGLE \([^,]*, (ANGLE Metal Renderer: )
 
 const drawing = [
   ["Drawing (Canvas)", "A site quietly draws a picture and reads its pixels. It comes out slightly different on different computers, and those differences identify you on other sites.", noiseTest("canvasNoise", "the exact drawing", "distorted")],
-  ["Drawing saved to a file", "The site takes the invisible drawing as a finished PNG file. If protection only distorts the pixels on screen, this gets around it.", async () => {
+  ["Drawing saved to a file", "The site takes the invisible drawing as a finished PNG file. If protection only distorts the pixels on screen, this gets around it.", async (note) => {
     const canvas = make("canvas", { width: 64, height: 64 }), ctx = canvas.getContext("2d");
     ctx.fillStyle = "rgb(120, 60, 200)"; ctx.fillRect(0, 0, 64, 64);
     const data = canvas.toDataURL(), blob = await new Promise((done) => canvas.toBlob(done));
+    note({ "What is drawn": "a 64 × 64 square of one color", "canvas.toDataURL()": `${data.length} characters, a distorted one has over 1100`, "canvas.toBlob()": `${blob.size} bytes, a distorted one has over 800`, "Start of the file": data.slice(0, 80) + "…" });
     // Однотонный квадрат сжимается почти в ничего, а с искажениями в разы больше.
     const noisy = [data.length > 1100, blob.size > 800];
-    return noisy.every(Boolean) ? ok("The site gets a distorted file") : noisy.some(Boolean) ? warn("Only one of the two ways to save is distorted", "Partly", "The functions tested are toDataURL and toBlob.") : bad("The site gets the exact file");
+    return noisy.every(Boolean) ? ok("The site gets a distorted file") : noisy.some(Boolean) ? warn("Only one of the two ways to save is distorted") : bad("The site gets the exact file");
   }],
-  ["Strength of the distortion", "Weak distortion can be removed by rounding the colors, or by drawing the picture many times and comparing. The site then gets the exact drawing even though protection is on.", async () => {
+  ["Strength of the distortion", "Weak distortion can be removed by rounding the colors, or by drawing the picture many times and comparing. The site then gets the exact drawing even though protection is on.", async (note) => {
     await ready;
-    if (!seen.page?.canvasNoise) return info("The drawing isn’t distorted, so there is nothing to test");
+    if (!seen.page?.canvasNoise) { note(everywhere("canvasNoise", differing)); return info("The drawing isn’t distorted, so there is nothing to test"); };
     const paint = (win, shift, draw) => {
       const canvas = Object.assign(win.document.createElement("canvas"), { width: 160, height: 60 }), ctx = canvas.getContext("2d");
       ctx.translate(shift, shift);
@@ -335,36 +356,42 @@ const drawing = [
     // Узнают по краям букв, поэтому сравниваем только их: ровную заливку сайт и так знает.
     const near = (i) => [(i >> 2) % 120 && -4, (i >> 2) % 120 < 119 && 4, -480, 480]; // за край строки не заходим
     const edge = (i) => near(i).some((step) => Math.abs(shots[0][i] - (shots[0][i + step] ?? shots[0][i])) > 16);
-    const differs = shots.some((shot) => shot.some((value, i) => value !== shots[0][i] && edge(i)));
+    const changes = shots.map((shot) => shot.filter((value, i) => value !== shots[0][i] && edge(i)).length), differs = changes.some(Boolean);
+    note({ "Stripes of known colors after rounding": rounded ? "match the real ones" : "don’t match the real ones", "Shift of 3, 7, 12 pixels and the embedded page": `differences from the first drawing: ${changes.slice(1).join(", ")}` });
     const found = [rounded && "rounding the colors", differs && "drawing it again"].filter(Boolean);
     return found.length ? warn(`Removed by ${found.join(" and ")}`, "Removable", "The drawing is repeated with a shift of 0, 3, 7 and 12 pixels and in an embedded page. If the answers differ, they can be averaged.") : ok("Neither rounding the colors nor drawing it again removes it", "Holds");
   }],
   ["3D scene (WebGL)", "A site asks the graphics card to draw a scene and reads its pixels. The result depends on the card model and its driver.", noiseTest("glNoise", "the exact drawing", "distorted")],
-  ["Graphics card model", "The browser tells the site which graphics card you have. Together with your screen and fonts, this narrows down the set of similar computers a lot.", async () => {
+  ["Graphics card model", "The browser tells the site which graphics card you have. Together with your screen and fonts, this narrows down the set of similar computers a lot.", async (note) => {
     await ready;
     const { gpu } = seen.page ?? {};
+    note({ "What is asked": "UNMASKED_RENDERER_WEBGL", ...everywhere("gpu") });
     if (!gpu) return ok("The browser doesn’t say");
     const others = Object.keys(PLACE_NAMES).filter((name) => seen[name]?.gpu && seen[name].gpu !== gpu);
-    const name = gpuName(gpu) + (gpu.includes("or similar") ? " or similar" : ""), full = `Full answer from the browser: ${gpu}`;
+    const name = gpuName(gpu) + (gpu.includes("or similar") ? " or similar" : "");
     if (others.length) return warn(`${name} on the page, but through ${others.map((place) => PLACE_NAMES[place]).join(", ")}: ${gpuName(seen[others[0]].gpu)}`, "Partly", ELSEWHERE);
-    return { ...info(name, "Your answer", full), ask: ["Does it look like yours?", [["Yes", bad(name, "Visible", full)], ["No", ok(`${name}, the real one is different`, "Hidden", full)]]] };
+    return { ...info(name, "Your answer"), ask: ["Does it look like yours?", [["Yes", bad(name)], ["No", ok(`${name}, the real one is different`)]]] };
   }],
-  ["Graphics card limits", "The largest image size, the list of supported features and other limits. This set differs between graphics cards.", async () => {
+  ["Graphics card limits", "The largest image size, the list of supported features and other limits. This set differs between graphics cards.", async (note) => {
     const gl = make("canvas").getContext("webgl2") ?? make("canvas").getContext("webgl");
     if (!gl) return ok("The browser doesn’t say");
-    const values = ["MAX_TEXTURE_SIZE", "MAX_VERTEX_ATTRIBS", "MAX_VARYING_VECTORS", "MAX_FRAGMENT_UNIFORM_VECTORS", "MAX_VERTEX_UNIFORM_VECTORS", "MAX_COMBINED_TEXTURE_IMAGE_UNITS", "MAX_RENDERBUFFER_SIZE", "ALIASED_LINE_WIDTH_RANGE", "ALIASED_POINT_SIZE_RANGE"].map((name) => String(gl.getParameter(gl[name])));
+    const names = ["MAX_TEXTURE_SIZE", "MAX_VERTEX_ATTRIBS", "MAX_VARYING_VECTORS", "MAX_FRAGMENT_UNIFORM_VECTORS", "MAX_VERTEX_UNIFORM_VECTORS", "MAX_COMBINED_TEXTURE_IMAGE_UNITS", "MAX_RENDERBUFFER_SIZE", "ALIASED_LINE_WIDTH_RANGE", "ALIASED_POINT_SIZE_RANGE"], values = names.map((name) => String(gl.getParameter(gl[name])));
     const extensions = gl.getSupportedExtensions() ?? [];
+    note({ ...Object.fromEntries(names.map((name, i) => [name, values[i]])), "getSupportedExtensions()": extensions });
     return stable("gl", hash(values.join() + extensions.join()), `Images up to ${number(+values[0])} pixels, ${plural(extensions.length, "feature", "features", "features")}`);
   }],
-  ["Graphics card through WebGPU", "WebGPU gives sites direct access to the graphics card and reveals its maker and family.", async () => {
+  ["Graphics card through WebGPU", "WebGPU gives sites direct access to the graphics card and reveals its maker and family.", async (note) => {
+    note({ "navigator.gpu": !!navigator.gpu });
     if (!navigator.gpu) return ok("The browser doesn’t give access");
     const adapter = await limit(navigator.gpu.requestAdapter().catch(() => null), 4000);
+    note({ "requestAdapter()": !!adapter });
     if (!adapter) return ok("The graphics card doesn’t respond");
     const { vendor = "", architecture = "", device = "", description = "" } = adapter.info ?? {};
+    note({ "info.vendor": vendor, "info.architecture": architecture, "info.device": device, "info.description": description, "features": [...adapter.features ?? []], "limits.maxTextureDimension2D": adapter.limits?.maxTextureDimension2D, "limits.maxBufferSize": adapter.limits?.maxBufferSize });
     const text = [vendor, architecture, device, description].filter(Boolean).join(", ");
     return text ? bad(`The site sees: ${text}`) : ok("The name is hidden");
   }],
-  ["Audio processing", "A site silently processes a sound signal and compares the resulting numbers. They depend slightly on the browser and the computer.", async () => {
+  ["Audio processing", "A site silently processes a sound signal and compares the resulting numbers. They depend slightly on the browser and the computer.", async (note) => {
     if (!window.OfflineAudioContext) return ok("The browser doesn’t give access");
     const render = async () => {
       const audio = new OfflineAudioContext(1, 4410, 44100), source = audio.createConstantSource();
@@ -373,40 +400,46 @@ const drawing = [
     };
     const direct = (await render()).getChannelData(0), copy = new Float32Array(4410);
     (await render()).copyFromChannel(copy, 0);
+    note({ "Input": "a flat signal of 0.5, 4410 samples", "getChannelData()": [...direct.slice(0, 5)], "copyFromChannel()": [...copy.slice(0, 5)], "Fingerprint": hash(direct.join()) });
     changed("audio", hash(direct.join()));
     const noisy = [direct, copy].map((samples) => samples.some((v) => v !== 0.5));
-    return noisy.every(Boolean) ? ok("The site gets distorted numbers") : noisy.some(Boolean) ? warn("Only one of the two ways to read is distorted", "Partly", "The functions tested are getChannelData and copyFromChannel.") : bad("The site gets the exact numbers");
+    return noisy.every(Boolean) ? ok("The site gets distorted numbers") : noisy.some(Boolean) ? warn("Only one of the two ways to read is distorted") : bad("The site gets the exact numbers");
   }],
 ];
 
 const fonts = [
-  ["Fonts by text width", "A site writes one line in different fonts and measures its width. If the width changes, that font is installed.", async () => {
+  ["Fonts by text width", "A site writes one line in different fonts and measures its width. If the width changes, that font is installed.", async (note) => {
     const line = make("span", { textContent: SAMPLE }), box = make("div", {}, line);
     line.style.cssText = "font-size: 72px; white-space: nowrap"; lab.append(box);
     const width = (family) => { line.style.fontFamily = family; return line.offsetWidth + "x" + line.offsetHeight; };
-    const bases = ["monospace", "serif", "sans-serif"], plain = bases.map(width);
-    const found = FONTS.filter((name) => bases.some((base, i) => width(`"${name}", ${base}`) !== plain[i]));
-    return found.length ? bad(listFonts(found), "Visible", `Found: ${found.join(", ")}.`) : ok("None found");
+    const bases = ["monospace", "serif", "sans-serif"], usual = bases.map(width);
+    const found = FONTS.filter((name) => bases.some((base, i) => width(`"${name}", ${base}`) !== usual[i]));
+    note({ "Line": SAMPLE, "monospace, serif, sans-serif": usual, "Found": found, "Missing": FONTS.filter((name) => !found.includes(name)) });
+    return found.length ? bad(listFonts(found)) : ok("None found");
   }],
-  ["Fonts through a drawing", "The width of a line is measured on an invisible drawing (Canvas), so nothing appears on the page.", async () => {
+  ["Fonts through a drawing", "The width of a line is measured on an invisible drawing (Canvas), so nothing appears on the page.", async (note) => {
     const ctx = make("canvas").getContext("2d");
     const width = (family) => { ctx.font = `72px ${family}`; return ctx.measureText(SAMPLE).width; };
-    const bases = ["monospace", "serif", "sans-serif"], plain = bases.map(width);
-    const found = FONTS.filter((name) => bases.some((base, i) => Math.abs(width(`"${name}", ${base}`) - plain[i]) > 0.01));
-    return found.length ? bad(listFonts(found), "Visible", `Found: ${found.join(", ")}.`) : ok("None found");
+    const bases = ["monospace", "serif", "sans-serif"], usual = bases.map(width);
+    const found = FONTS.filter((name) => bases.some((base, i) => Math.abs(width(`"${name}", ${base}`) - usual[i]) > 0.01));
+    note({ "Line": SAMPLE, "monospace, serif, sans-serif": usual, "Found": found, "Missing": FONTS.filter((name) => !found.includes(name)) });
+    return found.length ? bad(listFonts(found)) : ok("None found");
   }],
-  ["Fonts by name", "A site simply asks the browser whether a font with a given name is installed.", async () => {
+  ["Fonts by name", "A site simply asks the browser whether a font with a given name is installed.", async (note) => {
     const found = (await Promise.all(FONTS.map((name) => new FontFace("check", `local("${name}")`).load().then(() => name, () => "")))).filter(Boolean);
-    return found.length ? bad(listFonts(found), "Visible", `Found: ${found.join(", ")}.`) : ok("None found");
+    note({ "What is asked": "new FontFace(…, local(\"Arial\"))", "Found": found, "Missing": FONTS.filter((name) => !found.includes(name)) });
+    return found.length ? bad(listFonts(found)) : ok("None found");
   }],
-  ["Element sizes", "The browser reports block sizes down to fractions of a pixel. They depend on fonts, zoom and the system.", async () => {
+  ["Element sizes", "The browser reports block sizes down to fractions of a pixel. They depend on fonts, zoom and the system.", async (note) => {
     const box = make("div"); box.style.cssText = "width: 100.5px; height: 20.25px"; lab.append(box);
     const { width, height } = box.getBoundingClientRect();
+    note({ "Set to": "100.5 × 20.25", "getBoundingClientRect()": `${width} × ${height}` });
     return Math.abs(width - 100.5) > 1e-6 || Math.abs(height - 20.25) > 1e-6 ? ok("The site gets distorted sizes") : bad("The site gets exact sizes");
   }],
-  ["Emoji size", "Every system draws emoji its own way. Their size hints at which system you use and how recent it is.", async () => {
+  ["Emoji size", "Every system draws emoji its own way. Their size hints at which system you use and how recent it is.", async (note) => {
     const line = make("span", { textContent: "\u{1F600}\u{1FAE8}\u{1F1F5}\u{1F1F1}\u{1FAE9}\u2764\uFE0F" }); line.style.fontSize = "80px"; lab.append(line);
     const { width, height } = line.getBoundingClientRect();
+    note({ "What is drawn": line.textContent, "getBoundingClientRect()": `${width} × ${height}` });
     return bad(`Five emoji take up ${number(width)} × ${number(height)} pixels`);
   }],
 ];
@@ -414,50 +447,67 @@ const fonts = [
 /* ---------- Устройство ---------- */
 
 const device = [
-  ["Screen", "Resolution, scaling and color depth. The rarer the combination, the easier it is to tell you apart.", async () => {
+  ["Screen", "Resolution, scaling and color depth. The rarer the combination, the easier it is to tell you apart.", async (note) => {
+    note({ "screen.width × screen.height": `${screen.width} × ${screen.height}`, "screen.availWidth × screen.availHeight": `${screen.availWidth} × ${screen.availHeight}`, "innerWidth × innerHeight": `${innerWidth} × ${innerHeight}`, "devicePixelRatio": devicePixelRatio, "screen.colorDepth": screen.colorDepth, "screen.orientation": screen.orientation?.type });
     const text = `${screen.width} × ${screen.height}, ${number(devicePixelRatio * 100, 0)}% scaling, ${screen.colorDepth}-bit color`;
     return screen.width === innerWidth && screen.height === innerHeight ? ok(`${text}. This is the window size, not the screen`) : stable("screen", text);
   }],
-  ["Bars around the page", "The difference between the screen, the window and the page shows which browser bars are open and where your taskbar is.", async () => bad(`Browser bars: ${outerWidth - innerWidth} × ${outerHeight - innerHeight} pixels, system bars: ${screen.width - screen.availWidth} × ${screen.height - screen.availHeight}`)],
-  ["Processor threads", "How many tasks the processor runs at once. The number gives a rough idea of how powerful the computer is.", async () => {
+  ["Bars around the page", "The difference between the screen, the window and the page shows which browser bars are open and where your taskbar is.", async (note) => {
+    note({ "outerWidth × outerHeight": `${outerWidth} × ${outerHeight}`, "innerWidth × innerHeight": `${innerWidth} × ${innerHeight}`, "screen.width × screen.height": `${screen.width} × ${screen.height}`, "screen.availWidth × screen.availHeight": `${screen.availWidth} × ${screen.availHeight}`, "screenX, screenY": [screenX, screenY] });
+    return bad(`Browser bars: ${outerWidth - innerWidth} × ${outerHeight - innerHeight} pixels, system bars: ${screen.width - screen.availWidth} × ${screen.height - screen.availHeight}`);
+  }],
+  ["Processor threads", "How many tasks the processor runs at once. The number gives a rough idea of how powerful the computer is.", async (note) => {
     await ready;
+    note({ "What is asked": "navigator.hardwareConcurrency", ...everywhere("cores") });
     const { cores } = seen.page;
     if (!cores) return ok("The browser doesn’t say");
     const other = Object.keys(PLACE_NAMES).find((name) => seen[name]?.cores && seen[name].cores !== cores);
     return other ? warn(`${cores} on the page, but through ${PLACE_NAMES[other]}: ${seen[other].cores}`, "Partly", ELSEWHERE) : stable("cores", cores, plural(cores, "thread", "threads", "threads"));
   }],
-  ["Processor speed", "A site gives the browser some calculations and times them. Speed can’t be hidden, only the clock can be made coarser, so this isn’t scored.", async () => {
+  ["Processor speed", "A site gives the browser some calculations and times them. Speed can’t be hidden, only the clock can be made coarser, so this isn’t scored.", async (note) => {
     const start = performance.now(); let x = 0;
     for (let i = 0; i < 4e6; i++) x += Math.sqrt(i ^ x);
-    return info(`4 million calculations in ${number(performance.now() - start, 1)} ms`);
+    const time = performance.now() - start;
+    note({ "What is calculated": "x += Math.sqrt(i ^ x), 4000000 times", "Time": `${time} ms` });
+    return info(`4 million calculations in ${number(time, 1)} ms`);
   }],
-  ["Memory", "The browser reports a rounded amount of memory. It is one more trait for a fingerprint.", async () => (navigator.deviceMemory ? stable("memory", navigator.deviceMemory, `At least ${number(navigator.deviceMemory)} GB`) : ok("The browser doesn’t say"))],
-  ["Disk space", "The browser gives a site a share of the disk, and its exact size hints at the size of the disk itself. A round number gives nothing away.", async () => {
+  ["Memory", "The browser reports a rounded amount of memory. It is one more trait for a fingerprint.", async (note) => {
+    note({ "navigator.deviceMemory": navigator.deviceMemory });
+    return navigator.deviceMemory ? stable("memory", navigator.deviceMemory, `At least ${number(navigator.deviceMemory)} GB`) : ok("The browser doesn’t say");
+  }],
+  ["Disk space", "The browser gives a site a share of the disk, and its exact size hints at the size of the disk itself. A round number gives nothing away.", async (note) => {
     if (!navigator.storage?.estimate) return ok("The browser doesn’t say");
-    const { quota } = await navigator.storage.estimate(), size = quota / 2 ** 30;
+    const { quota, usage } = await navigator.storage.estimate(), size = quota / 2 ** 30;
+    note({ "storage.estimate().quota": `${quota} bytes`, "storage.estimate().usage": `${usage} bytes` });
     return Number.isInteger(size) ? ok(`The site is told a round number: ${number(size)} GB`) : bad(`The site is given ${number(size)} GB`);
   }],
-  ["Battery", "At any moment the exact charge is the same on every open site. That can show it is the same person on all of them.", async () => {
+  ["Battery", "At any moment the exact charge is the same on every open site. That can show it is the same person on all of them.", async (note) => {
+    note({ "navigator.getBattery": !!navigator.getBattery });
     if (!navigator.getBattery) return ok("The browser doesn’t say");
-    const { level, charging } = await navigator.getBattery();
+    const { level, charging, chargingTime, dischargingTime } = await navigator.getBattery();
+    note({ "level": level, "charging": charging, "chargingTime": chargingTime, "dischargingTime": dischargingTime });
     return bad(`${Math.round(level * 100)}%, ${charging ? "plugged in" : "on battery"}`);
   }],
-  ["Cameras and microphones", "Without permission a site can’t hear or see you, but it does learn whether such devices are connected.", async () => {
+  ["Cameras and microphones", "Without permission a site can’t hear or see you, but it does learn whether such devices are connected.", async (note) => {
     const list = await limit(navigator.mediaDevices?.enumerateDevices().catch(() => []) ?? [], 3000, []);
+    note({ "enumerateDevices()": list.map(({ kind, label }) => kind + (label && ` (${label})`)) });
     const kinds = { videoinput: "a camera", audioinput: "a microphone", audiooutput: "speakers" };
     const found = Object.keys(kinds).filter((kind) => list.some((d) => d.kind === kind)).map((kind) => kinds[kind]);
     return found.length ? bad(`The site knows you have ${found.join(", ")}`) : ok("Not visible");
   }],
-  ["Text-to-speech voices", "Voices come with the system and its languages, and the list gives away both.", async () => {
+  ["Text-to-speech voices", "Voices come with the system and its languages, and the list gives away both.", async (note) => {
     if (!window.speechSynthesis) return ok("The browser doesn’t say");
     if (!speechSynthesis.getVoices().length) await once(speechSynthesis, "voiceschanged", 2000);
     const voices = speechSynthesis.getVoices();
-    return voices.length ? bad(`The site sees ${plural(voices.length, "voice", "voices", "voices")}`, "Visible", `Voices: ${voices.map((v) => v.name).join(", ")}.`) : ok("The list is empty");
+    note({ "speechSynthesis.getVoices()": voices.map(({ name, lang }) => `${name} (${lang})`) });
+    return voices.length ? bad(`The site sees ${plural(voices.length, "voice", "voices", "voices")}`) : ok("The list is empty");
   }],
-  ["Keyboard layout", "The browser reports which letters are on which keys. That gives away your country or language.", async () => {
+  ["Keyboard layout", "The browser reports which letters are on which keys. That gives away your country or language.", async (note) => {
+    note({ "navigator.keyboard": !!navigator.keyboard });
     if (!navigator.keyboard?.getLayoutMap) return ok("The browser doesn’t say");
     const map = await navigator.keyboard.getLayoutMap().catch(() => null);
     if (!map) return ok("The browser doesn’t say");
+    note({ "getLayoutMap()": [...map].map(([code, letter]) => `${code}: ${letter}`) });
     const keys = ["KeyQ", "KeyW", "KeyY", "KeyZ", "Semicolon", "Backquote"].map((k) => map.get(k)).join(" ");
     return stable("keys", keys, `Letters on the keys are visible: ${keys.toUpperCase()}`);
   }],
@@ -474,40 +524,49 @@ function introduced(agent) {
 }
 
 const browser = [
-  ["Browser name", "The browser sends this line (the user agent) to every site. Some sites break without it, so it isn’t scored.", async () => {
+  ["Browser name", "The browser sends this line (the user agent) to every site. Some sites break without it, so it isn’t scored.", async (note) => {
     await ready;
+    note({ ...everywhere("agent"), "navigator.platform": navigator.platform, "navigator.vendor": navigator.vendor });
     const other = Object.keys(PLACE_NAMES).find((name) => seen[name]?.agent && seen[name].agent !== seen.page.agent);
-    if (other) return warn(`The browser gives a different name through ${PLACE_NAMES[other]}`, "Partly", `On the page: ${seen.page.agent}\nThere: ${seen[other].agent}`);
+    if (other) return warn(`The browser gives a different name through ${PLACE_NAMES[other]}`, "Partly", ELSEWHERE);
     const { name, number: version, system } = introduced(navigator.userAgent);
-    return info(`${name} ${version}, ${system}`, "Not scored", `Full line: ${navigator.userAgent}`);
+    return info(`${name} ${version}, ${system}`);
   }],
-  ["Exact system version", "When asked, Chrome tells a site the exact system version, the browser build and the processor type.", async () => {
+  ["Exact system version", "When asked, Chrome tells a site the exact system version, the browser build and the processor type.", async (note) => {
+    note({ "navigator.userAgentData": !!navigator.userAgentData });
     if (!navigator.userAgentData?.getHighEntropyValues) return ok("The browser doesn’t say");
-    const { platform, platformVersion, architecture, bitness, uaFullVersion } = await navigator.userAgentData.getHighEntropyValues(["platformVersion", "architecture", "bitness", "uaFullVersion"]);
+    const answer = await navigator.userAgentData.getHighEntropyValues(["platformVersion", "architecture", "bitness", "uaFullVersion", "model", "wow64"]);
+    note({ ...answer, brands: answer.brands?.map(({ brand, version }) => `${brand} ${version}`) });
+    const { platform, platformVersion, architecture, bitness, uaFullVersion } = answer;
     return stable("system", [platform, platformVersion, architecture + bitness, uaFullVersion].join(), `${platform} ${platformVersion}, ${bitness}-bit, build ${uaFullVersion}`);
   }],
-  ["Display and input settings", "A site can see whether you use a mouse or a touchscreen, which theme is on and which accessibility settings you have chosen.", async () => {
-    const has = (q) => matchMedia(`(${q})`).matches;
+  ["Display and input settings", "A site can see whether you use a mouse or a touchscreen, which theme is on and which accessibility settings you have chosen.", async (note) => {
+    const has = (q) => { const { matches } = matchMedia(`(${q})`); note({ [q]: matches }); return matches; };
     const list = [has("pointer: fine") && "mouse or touchpad", navigator.maxTouchPoints && "touchscreen", has("prefers-color-scheme: dark") ? "dark theme" : "light theme", has("prefers-reduced-motion: reduce") && "reduced motion",
       has("prefers-contrast: more") && "high contrast", has("forced-colors: active") && "custom system colors", has("color-gamut: p3") && "wide color display", has("dynamic-range: high") && "HDR display"];
+    note({ "navigator.maxTouchPoints": navigator.maxTouchPoints });
     const text = list.filter(Boolean).join(", ");
     return bad(text[0].toUpperCase() + text.slice(1));
   }],
-  ["Video and audio formats", "Which formats the browser can play. The set depends on the system and the graphics card.", async () => {
+  ["Video and audio formats", "Which formats the browser can play. The set depends on the system and the graphics card.", async (note) => {
     const video = make("video"), types = ['video/mp4; codecs="avc1.42E01E"', 'video/mp4; codecs="hvc1.1.6.L93.B0"', 'video/mp4; codecs="av01.0.05M.08"', 'video/webm; codecs="vp9"', 'audio/mp4; codecs="ac-3"', 'audio/flac', 'video/x-matroska'];
-    return bad(`${types.filter((type) => video.canPlayType(type)).length} of ${types.length} tested formats work`, "Visible", "Tested: H.264, HEVC, AV1, VP9, Dolby AC-3, FLAC and Matroska.");
+    note(Object.fromEntries(types.map((type) => [type, video.canPlayType(type) || "not supported"])));
+    return bad(`${types.filter((type) => video.canPlayType(type)).length} of ${types.length} tested formats work`);
   }],
-  ["Clock precision", "The more precise the browser clock, the easier it is for a site to time your computer and tell it from others.", async () => {
+  ["Clock precision", "The more precise the browser clock, the easier it is for a site to time your computer and tell it from others.", async (note) => {
     let step = Infinity;
     for (let i = 0, last = performance.now(); i < 200000 && performance.now() < last + 60; i++) { const t = performance.now(); if (t > last) { step = Math.min(step, t - last); last = t; } }
+    note({ "Smallest step of performance.now()": `${step} ms`, "crossOriginIsolated": crossOriginIsolated });
     return step >= 0.095 ? ok(`Rounded to ${number(step)} ms`) : bad(`Precise, down to ${number(step, 3)} ms`);
   }],
   // Образцы ответов сняты с Chrome 157 и Firefox 162. Chrome с версии 148 ещё и считает tanh средствами системы, и по ответу видно, какая она.
-  ["Real browser", "Chrome and Firefox round the results of complex math slightly differently. A site gives the browser a few sums and can tell from the answers which one it really is, even if it goes by another name.", async () => {
+  ["Real browser", "Chrome and Firefox round the results of complex math slightly differently. A site gives the browser a few sums and can tell from the answers which one it really is, even if it goes by another name.", async (note) => {
     const answers = [Math.exp(2.1), Math.cosh(2.1), Math.sinh(5.1), Math.expm1(5.1)].join();
+    note({ "Math.exp(2.1)": Math.exp(2.1), "Math.cosh(2.1)": Math.cosh(2.1), "Math.sinh(5.1)": Math.sinh(5.1), "Math.expm1(5.1)": Math.expm1(5.1), "Math.tanh(0.8)": Math.tanh(0.8) });
     const real = { "8.166169912567652,4.144313170410316,82.0079052766681,163.0219072999017": "Chrome", "8.16616991256765,4.1443131704103155,82.00790527666808,163.02190729990167": "Firefox" }[answers];
+    note({ "Matches the sample of": real ?? "none" });
     const { version, engine, name, system } = introduced(navigator.userAgent);
-    const detail = `Answers for exp(2.1), cosh(2.1), sinh(5.1), expm1(5.1): ${answers.replaceAll(",", "; ")}.${name !== engine ? ` ${name} is based on Chrome and gives the same answers.` : ""}`;
+    const detail = name !== engine ? `${name} is based on Chrome and gives the same answers.` : "";
     if (!real) return info("There are no sample answers for this browser", "Not scored", detail);
     if (version < 150 && real !== engine) return info("Old versions of Chrome calculate like Firefox, so they can’t be told apart", "Not scored", detail);
     if (real !== engine) return bad(`Says it is ${name}, but calculates like ${real}`, "Doesn’t match", detail);
@@ -522,83 +581,100 @@ const browser = [
 
 const trace = async (host) => {
   const text = await limit(fetch(`https://${host}/cdn-cgi/trace`, { cache: "no-store" }).then((r) => r.text()).catch(() => ""), 8000, "");
-  return { ip: text.match(/^ip=(.+)$/m)?.[1] ?? "", country: text.match(/^loc=(.+)$/m)?.[1] ?? "" };
+  const answer = Object.fromEntries([...text.matchAll(/^(\w+)=(.*)$/gm)].map(([, name, value]) => [name, value]));
+  return { ip: answer.ip ?? "", country: answer.loc ?? "", facts: { [`https://${host}/cdn-cgi/trace`]: text ? answer : undefined } };
 };
-const visit = trace("1.1.1.1").then((found) => (found.ip ? found : trace("1.0.0.1")));
+const visit = trace("1.1.1.1").then(async (first) => {
+  if (first.ip) return first;
+  const second = await trace("1.0.0.1");
+  return { ...second, facts: { ...first.facts, ...second.facts } };
+});
 const countryName = (code) => { try { return new Intl.DisplayNames("en", { type: "region" }).of(code); } catch { return code || "unknown"; } };
 const isPrivate = (ip) => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|127\.|f[cd]|fe80)/i.test(ip);
 
 const network = [
-  ["Your IP address", "The address every site sees. With a VPN on, this should be the address and country of the VPN server.", async () => {
-    const { ip, country } = await visit;
+  ["Your IP address", "The address every site sees. With a VPN on, this should be the address and country of the VPN server.", async (note) => {
+    const { ip, country, facts } = await visit;
+    note(facts);
     return ip ? { ...info(`${ip}, ${countryName(country)}`), secret: true } : info("Couldn’t find out: the lookup service didn’t answer", "No answer");
   }],
-  ["Second IP address (IPv6)", "Many providers give you a second address, IPv6, besides the usual one. If it goes around the VPN, a site sees where you really are.", async () => {
+  ["Second IP address (IPv6)", "Many providers give you a second address, IPv6, besides the usual one. If it goes around the VPN, a site sees where you really are.", async (note) => {
     const [four, six] = [await visit, await trace("[2606:4700:4700::1111]")];
+    note(six.facts);
     if (!four.ip) return info("Nothing to compare with: the lookup service didn’t answer", "No answer");
     if (!six.ip) return ok("Not visible", "No leak");
     return { ...(six.country === four.country ? info(`${six.ip}, same country as the usual one`) : bad(`${six.ip}, ${countryName(six.country)}, while the usual address is in: ${countryName(four.country)}`, "Leak")), secret: true };
   }],
-  ["IP address through WebRTC", "WebRTC is used for calls in the browser. It can connect around the VPN and show a site your real address.", async () => {
+  ["IP address through WebRTC", "WebRTC is used for calls in the browser. It can connect around the VPN and show a site your real address.", async (note) => {
     if (!window.RTCPeerConnection) return ok("WebRTC is off", "No leak");
     const call = new RTCPeerConnection({ iceServers: [{ urls: ["stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478"] }] });
-    const found = new Set();
-    const end = new Promise((done) => { call.onicecandidate = ({ candidate }) => { if (!candidate) return done(); const ip = candidate.candidate.split(" ")[4]; if (ip && !ip.endsWith(".local")) found.add(ip); }; });
+    const found = new Set(), lines = [];
+    const end = new Promise((done) => { call.onicecandidate = ({ candidate }) => { if (!candidate) return done(); lines.push(candidate.candidate); const ip = candidate.candidate.split(" ")[4]; if (ip && !ip.endsWith(".local")) found.add(ip); }; });
     call.createDataChannel(""); await call.setLocalDescription(await call.createOffer());
     await limit(end, 5000); call.close();
+    note({ "STUN servers": ["stun.l.google.com:19302", "stun.cloudflare.com:3478"], "Candidates received": lines.length, ...Object.fromEntries(lines.map((line, i) => [`candidate ${i + 1}`, line])) });
     const { ip } = await visit, home = [...found].filter(isPrivate), open = [...found].filter((x) => !isPrivate(x) && x !== ip);
     const result = open.length ? bad(`A different address is visible: ${open.join(", ")}`, "Leak") : home.length ? bad(`Your home network address is visible: ${home.join(", ")}`, "Leak")
       : found.size ? ok("Only the same address is visible", "No leak") : ok("No addresses are visible", "No leak");
     return { ...result, secret: true };
   }],
-  ["Time zone", "If your clock is set to one country and your IP address is in another, a site can tell that a VPN is on.", async () => {
+  ["Time zone", "If your clock is set to one country and your IP address is in another, a site can tell that a VPN is on.", async (note) => {
     await ready;
     const { country } = await visit, { zone, offset } = seen.page;
+    note({ ...everywhere("zone"), "getTimezoneOffset()": offset, "Country of the IP address": country && countryName(country) });
     const other = Object.keys(PLACE_NAMES).find((name) => seen[name] && (seen[name].zone !== zone || seen[name].offset !== offset));
     if (other) return warn(`${zone} on the page, but through ${PLACE_NAMES[other]}: ${seen[other].zone}`, "Partly", ELSEWHERE);
     const locale = country && new Intl.Locale("und-" + country), zones = locale && (locale.getTimeZones?.() ?? locale.timeZones);
     if (!zones) return info(country ? `${zone}, IP address: ${countryName(country)}` : zone);
+    note({ "Time zones of that country": zones });
     const shift = (name) => new Date(new Date().toLocaleString("en-US", { timeZone: name })).getTime();
     return zones.some((name) => name === zone || Math.abs(shift(name) - shift(zone)) < 60000) ? ok(`${zone}, matches the IP address (${countryName(country)})`, "Matches") : bad(`${zone}, but the IP address is in: ${countryName(country)}`, "Doesn’t match");
   }],
-  ["Languages", "The browser sends your list of languages to every site. A language that is unusual for the country of your IP address hints at a VPN.", async () => {
+  ["Languages", "The browser sends your list of languages to every site. A language that is unusual for the country of your IP address hints at a VPN.", async (note) => {
+    note({ "navigator.language": navigator.language, "navigator.languages": navigator.languages, "Intl.DateTimeFormat().locale": Intl.DateTimeFormat().resolvedOptions().locale });
     const names = new Intl.DisplayNames("en", { type: "language" });
     const text = navigator.languages.map((code) => names.of(code)).join(", ");
-    return info(text[0].toUpperCase() + text.slice(1), "Not scored", `Language codes: ${navigator.languages.join(", ")}`);
+    return info(text[0].toUpperCase() + text.slice(1));
   }],
-  ["Internet speed", "The browser tells a site the approximate speed and delay of your connection.", async () => {
+  ["Internet speed", "The browser tells a site the approximate speed and delay of your connection.", async (note) => {
     const link = navigator.connection;
+    note({ "effectiveType": link?.effectiveType, "downlink": link?.downlink, "rtt": link?.rtt, "saveData": link?.saveData });
     return link?.effectiveType ? bad(`About ${number(link.downlink)} Mbit/s, ${link.rtt} ms delay`) : ok("The browser doesn’t say");
   }],
 ];
 
 const follow = [
-  ["Invisible images", "A one-pixel image is placed to learn your IP address and the time of your visit. Four harmless samples are loaded here.", async () => {
+  ["Invisible images", "A one-pixel image is placed to learn your IP address and the time of your visit. Four harmless samples are loaded here.", async (note) => {
     const url = (way) => `https://www.gstatic.com/webp/gallery/1.sm.webp?${way}${Math.random()}`;
     const image = (props, css = "") => { const el = make("img", props); el.style.cssText = css; return el; };
     const ways = {
       "set in attributes": image({ width: 1, height: 1, src: url("a") }), "set in styles": image({ src: url("b") }, "width: 1px; height: 1px"),
       "set in attributes, but hidden": image({ width: 1, height: 1, src: url("c") }, "display: none"), "set by a script": Object.assign(new Image(1, 1), { src: url("d") }),
     };
-    const sources = Object.values(ways).map((el) => el.src);
     lab.append(ways["set in attributes"], ways["set in styles"], ways["set in attributes, but hidden"]);
     const normal = make("img", { src: "https://www.gstatic.com/webp/gallery/5.sm.webp" }); lab.append(normal);
     await limit(Promise.all([normal, ...Object.values(ways)].map((el) => el.decode().catch(() => {}))), 5000);
+    const size = ({ src, naturalWidth, naturalHeight }) => ({ "Address": src, "Received": naturalWidth ? `image, ${naturalWidth} × ${naturalHeight}` : undefined, "Time": record(src) && ms(record(src).duration) });
+    note({ "Ordinary image, for comparison": size(normal), ...Object.fromEntries(Object.entries(ways).map(([way, image]) => [`1 × 1 size ${way}`, size(image)])) });
     if (!normal.naturalWidth) return info("The ordinary image didn’t load either");
     const passed = Object.keys(ways).filter((way) => ways[way].naturalWidth > 2);
     return !passed.length ? ok("None of them loaded", "Stopped") : passed.length < 4 ? warn(`${passed.length} of 4 loaded`, "Partly", `Images that got through had their size ${passed.join(", ")}.`) : bad("All four loaded", "Gets through");
   }],
-  ["Tags in links", "Additions like utm_source and fbclid show a site where you came from and help tie the visit to your account.", async () => {
+  ["Tags in links", "Additions like utm_source and fbclid show a site where you came from and help tie the visit to your account.", async (note) => {
     if (location.protocol === "file:") return info("Only works when the page is opened through a server");
     const marks = ["utm_source", "utm_campaign", "fbclid", "gclid", "yclid", "msclkid", "mc_eid", "igshid"];
     const answer = new Promise((done) => addEventListener("message", ({ data }) => { if (data?.marks) done(data.marks); }));
     lab.append(make("iframe", { src: `${location.pathname}?marks=1&${marks.map((m) => m + "=x").join("&")}` }));
     const text = await limit(answer, 5000);
+    note({ "Sent out": marks.map((mark) => mark + "=x"), "Address the site saw": text });
     if (!text) return info("The check didn’t answer", "No answer");
     const left = marks.filter((m) => text.includes(m + "="));
     return !left.length ? ok("All removed", "Stopped") : left.length < marks.length ? warn(`Tags that reached the site: ${left.length} of ${marks.length}`, "Partly", `Reached it: ${left.join(", ")}.`) : bad(`All the tags reached the site: ${marks.length}`, "Gets through", `Tested: ${marks.join(", ")}.`);
   }],
-  ["Do-not-track request", "The browser can ask sites not to sell your data (the Global Privacy Control signal). In most countries they don’t have to comply.", async () => (navigator.globalPrivacyControl ? ok("Sent", "On") : info("Not sent"))],
+  ["Do-not-track request", "The browser can ask sites not to sell your data (the Global Privacy Control signal). In most countries they don’t have to comply.", async (note) => {
+    note({ "navigator.globalPrivacyControl": navigator.globalPrivacyControl, "navigator.doNotTrack": navigator.doNotTrack });
+    return navigator.globalPrivacyControl ? ok("Sent", "On") : info("Not sent");
+  }],
 ];
 
 /* ---------- Новые методы ---------- */
@@ -633,7 +709,7 @@ async function buildShaders(numbers) {
 // Рисует тяжёлую сцену в фоновом потоке, пока его не остановят.
 function loadGpu() {
   const gl = new OffscreenCanvas(1024, 1024).getContext("webgl");
-  if (!gl) return postMessage("none");
+  if (!gl) return postMessage("");
   const program = gl.createProgram();
   for (const [type, code] of [[gl.VERTEX_SHADER, "attribute vec2 p; void main() { gl_Position = vec4(p, 0.0, 1.0); }"], [gl.FRAGMENT_SHADER, "precision highp float; void main() { vec3 c = gl_FragCoord.xyx * 0.001; for (int i = 0; i < 400; i++) c = sin(c.yzx * 1.7 + 0.3); gl_FragColor = vec4(c, 1.0); }"]]) {
     const shader = gl.createShader(type);
@@ -693,7 +769,7 @@ const EXTENSIONS = {
 
 // Четвёртое поле: замер времени. Такие проверки идут последними и по одной, чтобы не мешать друг другу.
 const fresh = [
-  ["Tag in the graphics card cache", "The graphics card remembers shaders it has already built: small programs for drawing. One site can leave a tag there, and another can read it from how fast they build. Clearing cookies doesn’t erase it.", async () => {
+  ["Tag in the graphics card cache", "The graphics card remembers shaders it has already built: small programs for drawing. One site can leave a tag there, and another can read it from how fast they build. Clearing cookies doesn’t erase it.", async (note) => {
     const known = Array.from({ length: 6 }, () => 1e6 + Math.floor(Math.random() * 8e7)), unknown = known.map((n) => n + 3);
     if (!await buildShaders(known)) return ok(NO_GL);
     const key = Math.random(), frame = make("iframe", { srcdoc: `<script>(${buildShaders})(${JSON.stringify(known.flatMap((n, i) => [n, unknown[i]]))}).then((times) => parent.postMessage({ key: ${key}, times }, "*"))<\/script>` });
@@ -701,13 +777,16 @@ const fresh = [
     const answer = new Promise((done) => addEventListener("message", ({ data }) => { if (data?.key === key) done(data.times); }));
     lab.append(frame);
     const times = await limit(answer, 12000);
+    note({ "Shaders built on this page": known.length, "Response from the sandboxed page": times ? `times of ${times.length} shaders` : undefined });
     if (!times) return info(times === null ? "The sandboxed page wasn’t given the graphics card" : "The check didn’t answer", "No answer");
     const old = middle(times.filter((_, i) => i % 2 === 0)), first = middle(times.filter((_, i) => i % 2));
-    const detail = `Median of 6 shaders on a sandboxed page: already built on this page ${ms(old)}, new ones ${ms(first)}. The ShaderGhost method, 2026.`;
+    const list = (odd) => times.filter((_, i) => i % 2 === odd).map(ms);
+    note({ "Shaders already built on this page": list(0), "New shaders": list(1), "Medians": [old, first].map(ms) });
+    const detail = "The ShaderGhost method, 2026.";
     if (first < 3) return info("Shaders build too fast to measure a difference", "Not scored", detail);
     return old < first * 0.88 ? bad("Another site could read the tag", "Visible", detail) : ok("Another site won’t see the tag", "Closed", detail);
   }, true],
-  ["Graphics card load", "The page sends the graphics card small jobs and notices when it is busy with something else. From the pattern of these delays, researchers could guess which sites and YouTube videos were open.", async () => {
+  ["Graphics card load", "The page sends the graphics card small jobs and notices when it is busy with something else. From the pattern of these delays, researchers could guess which sites and YouTube videos were open.", async (note) => {
     const gl = make("canvas", { width: 16, height: 16 }).getContext("webgl");
     if (!gl || !window.OffscreenCanvas) return ok(NO_GL);
     const pixel = new Uint8Array(4);
@@ -727,55 +806,67 @@ const fresh = [
     if (event?.data !== "drawing") { worker.terminate(); return info("Couldn’t keep the graphics card busy for comparison"); }
     const busy = await sample(500);
     worker.terminate();
-    const detail = `Average time of one job: ${ms(calm)} when idle, ${ms(busy)} while another worker is drawing. The GPUScope method, 2026. Only the browser itself can close it.`;
+    note({ "One job when idle": ms(calm), "One job while another worker is drawing": ms(busy) });
+    const detail = "The GPUScope method, 2026. Only the browser itself can close it.";
     return busy > calm * 1.5 ? bad("A site can tell that the graphics card is busy", "Visible", detail) : ok("The delays barely change", "Closed", detail);
   }, true],
-  ["Disk activity", "Without permission, a site creates a large hidden file on the disk and reads it. When other programs use the disk, reading slows down, and these delays were enough to guess which sites and programs were open.", async () => {
+  ["Disk activity", "Without permission, a site creates a large hidden file on the disk and reads it. When other programs use the disk, reading slows down, and these delays were enough to guess which sites and programs were open.", async (note) => {
+    note({ "storage.getDirectory": !!navigator.storage?.getDirectory });
     if (!navigator.storage?.getDirectory) return ok("The browser doesn’t let sites store files");
     const times = await limit(once(inWorker(timeDisk), "message", 8000), 8000);
-    if (!Array.isArray(times?.data)) return times ? ok("The browser doesn’t let sites store files", "Hidden", `Answer from the browser: ${times.data}.`) : info("The check didn’t answer", "No answer");
+    note({ "Response from the storage": times?.data && (Array.isArray(times.data) ? "file created, written and deleted" : times.data) });
+    if (!Array.isArray(times?.data)) return times ? ok("The browser doesn’t let sites store files") : info("The check didn’t answer", "No answer");
     const { quota } = await navigator.storage.estimate(), size = quota / 2 ** 30, [memory, disk] = times.data;
-    const detail = `OPFS storage: up to ${number(size, 0)} GB without permission. Writing 4 KB: ${ms(memory)}, waiting for the disk ${ms(disk)}. The FROST method, 2026: the file has to be larger than the memory. Only the browser itself can close it.`;
+    note({ "Available without permission": `${number(size)} GB`, "Writing 4 KB to memory": ms(memory), "Writing 4 KB and waiting for the disk": ms(disk) });
+    const detail = "The FROST method, 2026: the file has to be larger than the memory. Only the browser itself can close it.";
     if (size <= 2) return ok(`A site gets no more than ${number(size)} GB, too little for this method`, "Closed", detail);
     if (disk > 0.1 && disk > memory * 3) return bad(`A site can see how long writing to disk takes: ${ms(disk)}`, "Visible", detail);
     return size > (navigator.deviceMemory ?? 16) ? bad(`A site can take up to ${number(size, 0)} GB without asking`, "Possible", detail) : warn(`A site can take up to ${number(size, 0)} GB, which isn’t enough on every computer`, "Partly", detail);
   }, true],
-  ["Processor class", "Since version 152, Chrome tells sites how powerful your processor is, as a number from 1 to 4.", async () => {
+  ["Processor class", "Since version 152, Chrome tells sites how powerful your processor is, as a number from 1 to 4.", async (note) => {
+    note({ "navigator.cpuPerformance": navigator.cpuPerformance });
     if (!("cpuPerformance" in navigator)) return ok("The browser doesn’t say");
-    return navigator.cpuPerformance ? bad(`Class ${navigator.cpuPerformance} of 4`, "Visible", "The navigator.cpuPerformance property.") : ok("The browser answers “unknown”");
+    return navigator.cpuPerformance ? bad(`Class ${navigator.cpuPerformance} of 4`) : ok("The browser answers “unknown”");
   }],
-  ["Built-in AI", "Recent versions of Chrome have their own language model, but only on powerful computers. A site can ask whether it is available.", async () => {
+  ["Built-in AI", "Recent versions of Chrome have their own language model, but only on powerful computers. A site can ask whether it is available.", async (note) => {
+    note({ "window.LanguageModel": !!window.LanguageModel });
     if (!window.LanguageModel?.availability) return ok("The browser doesn’t say");
-    const answer = await limit(LanguageModel.availability().catch((e) => e.name), 4000, "no answer"), detail = `Answer from LanguageModel.availability(): ${answer}.`;
-    return ["available", "downloadable", "downloading"].includes(answer) ? bad("Available, so the computer is powerful", "Visible", detail) : warn("Not available, and the site learns that too", "Partly", detail);
+    const answer = await limit(LanguageModel.availability().catch((e) => e.name), 4000, "no answer");
+    note({ "LanguageModel.availability()": answer });
+    return ["available", "downloadable", "downloading"].includes(answer) ? bad("Available, so the computer is powerful") : warn("Not available, and the site learns that too");
   }],
-  ["Installed extensions", "A site tries to open files of popular extensions. If a file opens, you have that extension. LinkedIn checked for thousands of extensions this way.", async () => {
-    if ("mozInnerScreenX" in window) return ok("Extensions in Firefox have random addresses, so they can’t be found like this");
+  ["Installed extensions", "A site tries to open files of popular extensions. If a file opens, you have that extension. LinkedIn checked for thousands of extensions this way.", async (note) => {
+    if ("mozInnerScreenX" in window) { note({ "Address of an extension file": "moz-extension://random number/…" }); return ok("Extensions in Firefox have random addresses, so they can’t be found like this"); }
     const names = Object.keys(EXTENSIONS);
     const found = (await Promise.all(names.map((name) => limit(fetch(`chrome-extension://${EXTENSIONS[name]}`).then(() => name, () => ""), 4000, "")))).filter(Boolean);
-    return found.length ? bad(`The site sees: ${found.join(", ")}`) : info(`None of the ${names.length} tested were found`, "Not scored", `Tested: ${names.join(", ")}. A site may still find other extensions.`);
+    note(Object.fromEntries(names.map((name) => [name, found.includes(name) ? "the file opened" : "the file didn’t open"])));
+    return found.length ? bad(`The site sees: ${found.join(", ")}`) : info(`None of the ${names.length} tested were found`, "Not scored", "A site may still find other extensions.");
   }],
-  ["Programs on your computer", "A site can reach programs on your device through the address 127.0.0.1. This is how Meta and Yandex apps on Android tied visited sites to an account.", async () => {
+  ["Programs on your computer", "A site can reach programs on your device through the address 127.0.0.1. This is how Meta and Yandex apps on Android tied visited sites to an account.", async (note) => {
+    note({ "Address of this page": location.origin });
     if (["localhost", "127.0.0.1", ""].includes(location.hostname)) return info("Only tested when the page is opened from the internet");
     for (const name of ["loopback-network", "local-network-access"]) {
       const access = await navigator.permissions?.query({ name }).catch(() => null);
-      if (access) return access.state === "granted" ? bad("You have allowed this site access", "Open") : ok(access.state === "denied" ? "Access is denied" : "The browser asks for permission first", "Closed", `Permission ${name}: ${access.state}.`);
+      note({ [`permissions.query("${name}")`]: access?.state });
+      if (access) return access.state === "granted" ? bad("You have allowed this site access", "Open") : ok(access.state === "denied" ? "Access is denied" : "The browser asks for permission first", "Closed");
     }
     const start = performance.now();
     await limit(fetch("http://127.0.0.1:12387/", { mode: "no-cors" }).catch(() => {}), 4000);
-    const time = performance.now() - start, detail = `The attempt to connect to port 12387 took ${ms(time)}.`;
+    const time = performance.now() - start;
+    note({ "Request": "http://127.0.0.1:12387/", "Time until refusal": ms(time) });
     // Windows отвечает о закрытом порте не раньше чем через полсекунды, поэтому быстрый отказ значит, что запрос остановили.
-    if (time > 200) return bad("The browser lets such requests through", "Open", detail);
-    return navigator.userAgent.includes("Windows") ? ok("The request was stopped", "Closed", detail) : info("On this system a block can’t be told from a closed port", "Not scored", detail);
+    if (time > 200) return bad("The browser lets such requests through", "Open");
+    return navigator.userAgent.includes("Windows") ? ok("The request was stopped", "Closed") : info("On this system a block can’t be told from a closed port");
   }],
 ];
 
 // Спрашивает внешнюю службу, поэтому только по кнопке.
-const dns = [["DNS servers", "DNS finds a site’s address by its name, and whoever runs the server sees which sites you open. If that is your provider, the requests go around the VPN.", async () => {
+const dns = [["DNS servers", "DNS finds a site’s address by its name, and whoever runs the server sees which sites you open. If that is your provider, the requests go around the VPN.", async (note) => {
   const id = (await fetch("https://bash.ws/id").then((r) => r.text())).trim();
   await limit(Promise.all(Array.from({ length: 8 }, (_, i) => fetch(`https://${i}.${id}.bash.ws/`, { mode: "no-cors" }).catch(() => {}))), 8000);
   const answer = await fetch(`https://bash.ws/dnsleak/test/${id}?json`).then((r) => r.json());
   const { country } = await visit, servers = answer.filter((x) => x.type === "dns");
+  note({ "Addresses requested": `0–7.${id}.bash.ws`, "Servers seen": servers.length, ...Object.fromEntries(servers.map((x) => [x.ip, { "Owner": x.org || x.asn, "Country": countryName(x.country.toUpperCase()) }])) });
   if (!servers.length) return info("The service saw no requests", "No answer");
   const text = [...new Set(servers.map((x) => `${x.org || x.asn || "unknown"}, ${countryName(x.country.toUpperCase())}`))].slice(0, 6).join("; ");
   if (servers.every((x) => x.country.toUpperCase() === country)) return ok(text, "No leak");
@@ -785,8 +876,10 @@ const dns = [["DNS servers", "DNS finds a site’s address by its name, and whoe
 
 /* ---------- Заметна ли сама защита ---------- */
 
+const SIGNALS = { gl: "Graphics card limits", screen: "Screen", memory: "Memory", system: "Exact system version", keys: "Keyboard layout", audio: "Audio processing", canvas: "Drawing (Canvas)", cores: "Processor threads" };
+
 const traces = [
-  ["Traces of protection", "To hide a fingerprint, protection changes built-in browser functions. A site may notice this and realize the data is altered.", async () => {
+  ["Traces of protection", "To hide a fingerprint, protection changes built-in browser functions. A site may notice this and realize the data is altered.", async (note) => {
     const list = [[HTMLCanvasElement.prototype, "toDataURL"], [HTMLCanvasElement.prototype, "toBlob"], [CanvasRenderingContext2D.prototype, "getImageData"], [CanvasRenderingContext2D.prototype, "measureText"],
       [WebGLRenderingContext.prototype, "getParameter"], [WebGLRenderingContext.prototype, "readPixels"], [AudioBuffer.prototype, "getChannelData"], [AudioBuffer.prototype, "copyFromChannel"], [AnalyserNode.prototype, "getFloatFrequencyData"],
       [Date.prototype, "getTimezoneOffset"], [Intl.DateTimeFormat.prototype, "resolvedOptions"], [Element.prototype, "getBoundingClientRect"], [window, "Worker"], [window, "WebSocket"], [window, "RTCPeerConnection"], [navigator.mediaDevices, "enumerateDevices"]];
@@ -798,11 +891,13 @@ const traces = [
       try { Object.setPrototypeOf(value, Object.create(value)); Object.setPrototypeOf(value, parent); return true; } catch { return false; } // у настоящей функции здесь ошибка
     };
     const found = list.filter(([object, name]) => isChanged(object, name)).map(([, name]) => name);
+    note(Object.fromEntries(list.map(([, name]) => [name, found.includes(name) ? "changed" : "original"])));
     return found.length ? warn(`A site will notice ${plural(found.length, "change", "changes", "changes")}`, "Noticeable", `Changed functions: ${found.join(", ")}.`) : ok("None found", "Unnoticeable");
   }],
-  ["Are you recognized again", "The page compares your traits with the previous check. If they are the same, a site will recognize you even without cookies.", async () => {
+  ["Are you recognized again", "The page compares your traits with the previous check. If they are the same, a site will recognize you even without cookies.", async (note) => {
     await Promise.all(jobs.filter((job) => job.group !== traces && job.auto && !job.slow).map((job) => job.done));
     const keys = Object.keys(now);
+    note(Object.fromEntries(keys.map((key) => [SIGNALS[key] ?? key, key in before ? before[key] === now[key] ? "the same" : `was ${before[key]}, now ${now[key]}` : "no previous check"])));
     if (!Object.keys(before).length) return info("Press “Check again” to compare two visits");
     const same = keys.filter((key) => before[key] === now[key]).length;
     return same === keys.length ? bad(`All traits are the same as last time: ${keys.length}`, "Recognized") : warn(`${keys.length - same} of ${keys.length} traits changed`, "Maybe");
@@ -814,7 +909,7 @@ const traces = [
 // Просим браузер загрузить, но не выполнить. Возвращает: загрузилось, остановлено или не ответило.
 const ways = {
   script: (url) => new Promise((done) => { const link = make("link", { rel: "preload", as: "script", href: url, onload: () => done(true), onerror: () => done(false) }); document.head.append(link); }),
-  image: (url) => new Promise((done) => { const image = new Image(); image.onload = () => done(true); image.onerror = () => done(false); image.src = url; }),
+  image: (url) => new Promise((done) => { const image = new Image(); image.onload = () => { pictures.set(url, `${image.naturalWidth} × ${image.naturalHeight}`); done(true); }; image.onerror = () => done(false); image.src = url; }),
   request: (url) => fetch(url, { mode: "no-cors", cache: "no-store", credentials: "omit" }).then(() => true, () => false),
   // Содержимое чужого фрейма закрыто, поэтому смотрим, пришёл ли ответ. Работает для адресов, которые это разрешают.
   frame: async (url) => {
@@ -825,19 +920,38 @@ const ways = {
     return "late";
   },
 };
+const pictures = new Map(); // размеры пришедших картинок
 const record = (url) => performance.getEntriesByName(url).at(-1);
 const online = visit.then(({ ip }) => !!ip || ways.request("https://www.gstatic.com/generate_204"));
 async function load(way, url) {
-  if (!await online) return "offline";
+  if (!await online) return { result: "offline" };
   const start = performance.now();
   url = new URL(url + (url.includes("?") ? "&" : "?") + "check=" + Math.random()).href; // не из кэша
   let loaded = await limit(ways[way](url), 9000, "late");
   // Firefox и часть блокировщиков сообщают об успехе и для остановленного. Но из сети за 3 мс ничего не приходит.
   if (loaded === true) { await sleep(50); if (record(url)?.duration < 3) loaded = false; }
-  return loaded === true ? "loaded" : loaded === "late" || performance.now() - start > 2500 ? "late" : "stopped";
+  const time = record(url)?.duration || performance.now() - start;
+  return { url, time, result: loaded === true ? "loaded" : loaded === "late" || performance.now() - start > 2500 ? "late" : "stopped" };
 }
-const advert = (name, about, ...items) => [name, about, async () => {
-  const results = await Promise.all(items.map(async ([way, url]) => ({ host: new URL(url).hostname.replace(/^www\./, ""), result: await load(way, url) })));
+// Что внутри ответа. Читаем только по кнопке и только если он уже приходил, по возможности из кэша. Код не запускается.
+async function read(url) {
+  const answer = await limit(fetch(url, { cache: "force-cache", credentials: "omit" }).catch(() => null), 9000, null);
+  if (!answer) return { "Contents": "received, but the server doesn’t let the page read it" };
+  const file = await answer.blob(), type = answer.headers.get("content-type") ?? "";
+  return { "Status code": answer.status, "Type": type, "Size": file.size < 1024 ? `${file.size} bytes` : `${number(file.size / 1024, 1)} KB`,
+    ...(answer.headers.has("last-modified") && { "File date": answer.headers.get("last-modified") }),
+    ...(/text|script|json|xml/.test(type) && file.size && { "Start of the file": (await file.slice(0, 160).text()).replace(/\s+/g, " ").trim() + (file.size > 160 ? "…" : "") }) };
+}
+const READ = Symbol("read");
+const WAYS = { script: "script file", image: "image", request: "request from code", frame: "embedded page" };
+const RESULTS = { loaded: "received", stopped: "stopped, no data received", late: "the server didn’t answer, no data received", offline: "no internet connection" };
+const advert = (name, about, ...items) => [name, about, async (note) => {
+  note(Object.fromEntries(items.map(([way, url]) => [url, { "Requested": WAYS[way] }]))); // порядок как в списке, а не как пришли
+  const results = await Promise.all(items.map(async ([way, url]) => {
+    const { result, time, url: sent } = await load(way, url);
+    note({ [url]: { "Requested": WAYS[way], "Response": RESULTS[result], "Time": time && ms(time), ...(pictures.has(sent) && { "Image size": pictures.get(sent) }), ...(result === "loaded" && { [READ]: () => read(sent) }) } });
+    return { host: new URL(url).hostname.replace(/^www\./, ""), result };
+  }));
   const hosts = (kind) => [...new Set(results.filter((r) => r.result === kind).map((r) => r.host))];
   if (results.some((r) => r.result === "offline")) return info("No internet connection", "No answer");
   const loaded = hosts("loaded"), stopped = hosts("stopped"), late = hosts("late");
@@ -886,12 +1000,13 @@ const social = [
 ];
 
 // Блокировщик может прятать рекламу, которая уже есть на странице.
-const hidden = (name, hint, html) => [name, hint, async () => {
+const hidden = (name, hint, html) => [name, hint, async (note) => {
   const box = make("div", { innerHTML: html }); lab.append(box);
-  const parts = [...box.children];
+  const parts = [...box.children], tags = parts.map((el) => el.outerHTML.replace(/><.*$/, ">"));
   for (const el of parts) { el.style.minHeight = "40px"; el.textContent ||= "Ads"; }
   await sleep(1200);
-  const gone = parts.filter((el) => !el.isConnected || !el.offsetHeight || getComputedStyle(el).visibility === "hidden").length;
+  const isGone = (el) => !el.isConnected || !el.offsetHeight || getComputedStyle(el).visibility === "hidden", gone = parts.filter(isGone).length;
+  note(Object.fromEntries(parts.map((el, i) => [tags[i], !el.isConnected ? "removed from the page" : isGone(el) ? `hidden by a style, display: ${getComputedStyle(el).display}` : `visible, height in pixels: ${el.offsetHeight}`])));
   return gone === parts.length ? ok(`All samples are hidden: ${gone}`) : gone ? warn(`Samples hidden: ${gone} of ${parts.length}`) : bad(`All samples are visible: ${parts.length}`);
 }];
 const cosmetic = [
@@ -909,40 +1024,47 @@ const annoying = [
 ];
 
 const behavior = [
-  ["New window", "The page tries to open a window by itself, the way pop-up ads do.", async () => {
+  ["New window", "The page tries to open a window by itself, the way pop-up ads do.", async (note) => {
     const opened = window.open("about:blank", "_blank", "width=200,height=200");
+    note({ "window.open()": opened ? "window opened" : "no window" });
     opened?.close();
     return opened ? bad("The window opened", "Gets through") : ok("The browser didn’t let it open", "Stopped");
   }],
-  ["Playing sound", "The page tries to turn on sound, the way video ads do. Here it plays silence.", async () => {
+  ["Playing sound", "The page tries to turn on sound, the way video ads do. Here it plays silence.", async (note) => {
     const wav = new Uint8Array(44 + 8000); const view = new DataView(wav.buffer);
     [[0, 0x52494646], [8, 0x57415645], [12, 0x666d7420], [36, 0x64617461]].forEach(([at, v]) => view.setUint32(at, v));
     view.setUint32(4, 8036, true); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true); view.setUint32(24, 8000, true); view.setUint32(28, 8000, true); view.setUint16(32, 1, true); view.setUint16(34, 8, true); view.setUint32(40, 8000, true);
     wav.fill(128, 44); // тишина
     const sound = new Audio(URL.createObjectURL(new Blob([wav], { type: "audio/wav" })));
     const played = await limit(sound.play().then(() => true, (e) => e.name), 3000, "no answer");
+    note({ "What was played": "WAV, 1 second of silence", "audio.play()": played === true ? "sound is playing" : played });
     sound.pause();
-    return played === true ? bad("Sound turned on", "Gets through") : played === "NotAllowedError" ? ok("The browser didn’t let it turn on", "Stopped") : info("Couldn’t check", "No answer", String(played));
+    return played === true ? bad("Sound turned on", "Gets through") : played === "NotAllowedError" ? ok("The browser didn’t let it turn on", "Stopped") : info("Couldn’t check", "No answer");
   }],
-  ["Full screen", "Scam pages expand to the full screen and imitate a system message.", async () => {
-    const result = await limit(Promise.resolve(document.documentElement.requestFullscreen?.()).then(() => !!document.fullscreenElement, () => false), 3000, false);
+  ["Full screen", "Scam pages expand to the full screen and imitate a system message.", async (note) => {
+    const result = await limit(Promise.resolve(document.documentElement.requestFullscreen?.()).then(() => !!document.fullscreenElement, (e) => { note({ "requestFullscreen()": `${e.name}: ${e.message}` }); return false; }), 3000, false);
+    note({ "document.fullscreenElement": result });
     if (result) document.exitFullscreen();
     return result ? bad("The page went full screen", "Gets through") : ok("The browser didn’t let it expand", "Stopped");
   }],
-  ["Reading the clipboard", "The clipboard may hold passwords. Only the permission is checked, the page doesn’t read the text itself.", async () => {
+  ["Reading the clipboard", "The clipboard may hold passwords. Only the permission is checked, the page doesn’t read the text itself.", async (note) => {
+    note({ "navigator.clipboard.readText": !!navigator.clipboard?.readText });
     if (!navigator.clipboard?.readText) return ok("The browser doesn’t allow reading", "Stopped");
     const { state } = await navigator.permissions.query({ name: "clipboard-read" }).catch(() => ({ state: "prompt" }));
+    note({ "permissions.query(\"clipboard-read\")": state });
     return state === "granted" ? bad("This page is allowed to read it", "Gets through") : ok("A site can’t read it without permission", "Stopped"); // сам текст не читаем
   }],
-  ["Notification request", "Whether a site can show a prompt asking to allow notifications.", async () => {
+  ["Notification request", "Whether a site can show a prompt asking to allow notifications.", async (note) => {
     const state = window.Notification?.permission ?? "denied";
+    note({ "Notification.permission": window.Notification?.permission });
     return state === "denied" ? ok("A site can’t ask", "Stopped") : state === "granted" ? info("You have already allowed them for this page") : info("A site can ask");
   }],
 ];
 
-const click = [["Second window", "An ad tab often opens together with the one you wanted. Good protection lets only one through.", async () => {
+const click = [["Second window", "An ad tab often opens together with the one you wanted. Good protection lets only one through.", async (note) => {
   const opened = [window.open("about:blank", "_blank", "width=200,height=200"), window.open("about:blank", "_blank", "width=200,height=200")];
   const count = opened.filter(Boolean).length;
+  note(Object.fromEntries(opened.map((w, i) => [`window.open() ${i + 1}`, w ? "window opened" : "no window"])));
   opened.forEach((w) => w?.close()); window.focus();
   return count > 1 ? bad("Both windows opened", "Gets through") : ok(count ? "Only the first one opened" : "Neither opened", "Stopped");
 }]];
@@ -1024,20 +1146,27 @@ const ask = () => (known ??= (async () => {
   if (!own) return null;
   const isFirefox = own.base === "firefox";
   const system = /Mac/.test(navigator.platform) ? "mac" : /Win/.test(navigator.platform) ? "win" : /Android/.test(navigator.userAgent) ? "android" : "linux";
+  const source = isFirefox ? "https://product-details.mozilla.org/1.0/firefox_versions.json" : `https://versionhistory.googleapis.com/v1/chrome/platforms/${system}/channels/stable/versions?pageSize=1`;
+  const product = isFirefox ? "cpe:2.3:a:mozilla:firefox" : "cpe:2.3:a:google:chrome";
   const [latest, base, bulletins] = await Promise.all([
-    isFirefox ? json("https://product-details.mozilla.org/1.0/firefox_versions.json") : json(`https://versionhistory.googleapis.com/v1/chrome/platforms/${system}/channels/stable/versions?pageSize=1`).then(({ versions }) => versions[0].version),
-    nvd(isFirefox ? "cpe:2.3:a:mozilla:firefox" : "cpe:2.3:a:google:chrome", own.version),
+    isFirefox ? json(source) : json(source).then(({ versions }) => versions[0].version),
+    nvd(product, own.version),
     isFirefox ? mozilla(own.version) : new Map(),
   ]);
   const list = base.map((cve) => ({ ...cve, ...bulletins.get(cve.id) })).concat([...bulletins.values()].filter(({ id }) => !base.some((cve) => cve.id === id)));
   // Сборка ESR выходит со старым номером и своими исправлениями, а точную версию сайтам не говорит.
   const esr = isFirefox && [latest.FIREFOX_ESR, latest.FIREFOX_ESR115, latest.FIREFOX_ESR_NEXT].some((text) => text && parseInt(text) === parseInt(own.version));
-  return { ...own, esr, latest: isFirefox ? latest.LATEST_FIREFOX_VERSION : latest, all: sortOut(list, own.version),
+  const newestVersion = isFirefox ? latest.LATEST_FIREFOX_VERSION : latest;
+  const facts = { "What the site sees": `${own.name} ${own.version}`, [source]: { "Latest version": newestVersion }, "https://services.nvd.nist.gov/rest/json/cves/2.0": { "Requested": `${product}, versionStart=${own.version}`, "Matching CVEs received": base.length, "Of these on the CISA list": base.filter((cve) => cve.attacked).length },
+    ...(isFirefox && { "https://github.com/mozilla/foundation-security-advisories": { "Matching CVEs received": bulletins.size } }) };
+  return { ...own, esr, facts, latest: newestVersion, all: sortOut(list, own.version),
     attacked: sortOut(list.filter((cve) => cve.attacked), own.version) };
 })().catch((e) => { known = undefined; throw e; }));
 
-const compare = (answer) => async () => {
+const compare = (answer) => async (note) => {
+  note({ "navigator.userAgent": navigator.userAgent });
   const data = await ask();
+  note(data?.facts);
   if (!data) return info("Only Firefox and Chromium-based browsers can be checked");
   if (data.esr) return info(`Looks like Firefox ESR ${data.version}: it doesn’t tell sites its exact version`, "Not scored", `Check it yourself: “About Firefox” in the “Help” menu should show the latest ESR version.`);
   return answer(data);
@@ -1057,13 +1186,15 @@ const holes = [
   })],
   ["Vulnerabilities in your version", "All known bugs present in your browser version. They are fixed in later ones.", compare(found("all"))],
   ["Used in attacks", "The same bugs, but from the CISA list: they have already been used to hack real people. Any one of them is dangerous.", compare(found("attacked"))],
-  ["Live test: CVE-2026-6770", "The only bug on the list that can be safely tested live. Before version 150, Firefox returned a site’s list of databases in an order that was the same for every site, and this was used to recognize people in private windows and Tor.", async () => {
+  ["Live test: CVE-2026-6770", "The only bug on the list that can be safely tested live. Before version 150, Firefox returned a site’s list of databases in an order that was the same for every site, and this was used to recognize people in private windows and Tor.", async (note) => {
+    note({ "indexedDB.databases": !!indexedDB.databases });
     if (!indexedDB.databases) return ok("The bug isn’t there", "Fixed", "The browser doesn’t show the list of databases.");
     const names = Array.from({ length: 10 }, () => "check-" + Math.random().toString(36).slice(2));
     const wait = (request) => new Promise((done) => { request.onsuccess = request.onerror = request.onblocked = () => done(request.result); });
     for (const name of names) (await wait(indexedDB.open(name)))?.close();
     const order = (await indexedDB.databases()).map(({ name }) => name).filter((name) => names.includes(name)).join();
     for (const name of names) await wait(indexedDB.deleteDatabase(name));
+    note({ "Databases created": names, "indexedDB.databases()": order.split(",").filter(Boolean) });
     if (!order) return ok("The bug isn’t there", "Fixed", "The browser returned an empty list.");
     return order === names.join() || order === [...names].sort().join() ? ok("The bug isn’t there", "Fixed", "The databases come back in the usual order.") : bad("The bug is there, update your browser", "Present", "The databases come back in a distinctive order. Fixed in Firefox 150.");
   }],
@@ -1126,6 +1257,8 @@ function show(job, { kind, value, state, detail, ask, secret, list = [], found }
   job.row.lastChild.textContent = job.answer.textContent = value;
   job.detailLine.textContent = detail ?? "";
   showList(job.listBox, list);
+  job.factsButton.hidden = !Object.keys(job.facts ?? {}).length;
+  if (!job.factsBox.hidden) drawFacts(job);
   if (found !== undefined) { $("score-holes").textContent = found; $("score-holes").nextSibling.textContent = "found"; }
   if (ask) {
     const [question, answers] = ask;
@@ -1152,10 +1285,39 @@ function count() {
   $("progress").hidden = ready === auto.length;
 }
 
-const start = (job) => (job.done = limit(Promise.resolve().then(job.run), 20000, info("No answer")).catch((e) => info(`Didn’t work: ${e.message}`)).then((result) => show(job, result)));
+// Технические подробности: слева что спросили, справа что пришло.
+function drawFacts({ facts, factsBox }) {
+  const lines = (list) => Object.entries(list).flatMap(([name, value]) => (value?.constructor === Object
+    ? [make("dt", { className: "whole", textContent: name }), ...lines(value)] : [make("dt", { textContent: name }), make("dd", { textContent: plain(value) })]));
+  factsBox.replaceChildren(...lines(facts));
+}
+async function openFacts(job, open) {
+  job.factsBox.hidden = !open;
+  job.factsButton.setAttribute("aria-expanded", open);
+  if (!open) return;
+  const unread = Object.values(job.facts).filter((fact) => fact?.[READ]);
+  const reading = unread.map(async (fact) => {
+    const answer = fact[READ]();
+    delete fact[READ];
+    fact["Contents"] = "reading…";
+    const found = await answer.catch(() => ({ "Contents": "couldn’t be read" }));
+    delete fact["Contents"]; // на его место встанет ответ
+    Object.assign(fact, found);
+  });
+  drawFacts(job);
+  if (reading.length) { await Promise.all(reading); drawFacts(job); }
+}
 
-function turn({ more, row, button }, open) {
+function begin(job) {
+  job.facts = {};
+  return job.run((facts) => Object.assign(job.facts, facts));
+}
+const start = (job) => (job.done = limit(Promise.resolve(job).then(begin), 20000, info("No answer")).catch((e) => { job.facts["Error"] = e.message; return info(`Didn’t work: ${e.message}`); }).then((result) => show(job, result)));
+
+function turn(job, open) {
+  const { more, row, button } = job;
   more.hidden = !open;
+  if (!open) openFacts(job, false);
   row.classList.toggle("open", open);
   button.setAttribute("aria-expanded", open);
 }
@@ -1164,7 +1326,9 @@ function addTest([name, why, run, slow], part, group, manual) {
   button.setAttribute("aria-expanded", false);
   const row = make("div", { className: "item wait" }, sign("wait", manual ? "Not checked" : "Checking"), button, make("span", { className: "value" }));
   const answer = make("p", { className: "answer" }), detailLine = make("p", { className: "detail" }), listBox = make("div");
-  const more = make("div", { className: "more", hidden: true }, answer, make("p", { textContent: why }), detailLine, listBox);
+  const factsBox = make("dl", { className: "facts", hidden: true }), factsButton = make("button", { className: "tell", textContent: "Technical details", hidden: true, onclick: () => openFacts(job, factsBox.hidden) });
+  factsButton.setAttribute("aria-expanded", false);
+  const more = make("div", { className: "more", hidden: true }, answer, make("p", { textContent: why }), detailLine, listBox, factsButton, factsBox);
   row.addEventListener("click", ({ target }) => {
     if (target.closest(".ask") || getSelection().toString()) return; // ответ на вопрос или выделение текста
     const open = more.hidden, top = row.getBoundingClientRect().top;
@@ -1172,7 +1336,7 @@ function addTest([name, why, run, slow], part, group, manual) {
     turn(job, open);
     scrollBy(0, row.getBoundingClientRect().top - top); // нажатая строка остаётся под курсором
   });
-  const job = { name, button, run, row, more, answer, detailLine, listBox, part, group, auto: !manual, slow };
+  const job = { name, button, run, row, more, answer, detailLine, listBox, factsButton, factsBox, part, group, auto: !manual, slow };
   jobs.push(job);
   return job;
 }
@@ -1263,7 +1427,8 @@ $("again").addEventListener("click", () => location.reload());
 $("copy").addEventListener("click", async ({ target }) => {
   const lines = groups.flatMap(({ title, own }) => ["", title, ...own.map((job) => {
     const { list = [] } = job, rest = list.length - 10; // длинный список CVE сокращаем
-    const answer = job.secret ? "" : [job.value, job.detail, ...list.slice(0, 10).map(describeCve), rest > 0 && `and ${rest} more`].filter(Boolean).join(". ").replaceAll("\n", ". ");
+    const facts = Object.entries(job.facts ?? {}).filter(([, value]) => value?.constructor !== Object).map(([name, value]) => `${name}: ${plain(value).slice(0, 200)}`).join("; ");
+    const answer = job.secret ? "" : [job.value, job.detail, facts, ...list.slice(0, 10).map(describeCve), rest > 0 && `and ${rest} more`].filter(Boolean).join(". ").replaceAll("\n", ". ");
     return `${job.state ?? "Not checked"}: ${job.name}${answer && ` (${answer})`}`;
   })]);
   const text = [`Tracking protection: ${$("score-print").textContent}`, `Ad protection: ${$("score-ads").textContent}`, ...lines].join("\n");
