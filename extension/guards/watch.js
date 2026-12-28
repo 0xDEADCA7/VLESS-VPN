@@ -12,7 +12,6 @@
     channel = e.detail;
     e.preventDefault(); // «услышал»
   }, { once: true });
-  apply(dispatch, page, [new NativeEvent("vless-ready")]);
 
   const report = (kind) => {
     if (!channel || told.has(kind)) return;

@@ -2,7 +2,7 @@ const HOST = "com.vless_ext.host";
 
 // Используют функции этого файла. Для Firefox build.py собирает всё в один файл,
 // а proxy.js и rules.js берёт из папки firefox.
-importScripts("guards/zones.js", "link.js", "servers.js", "proxy.js", "blocker.js", "rules.js", "guard.js", "stats.js",
+importScripts("guards/zones.js", "link.js", "servers.js", "proxy.js", "blocker.js", "rules.js", "guard.js", "shorts.js", "stats.js",
   "i18n.js", "notices.js", "notify.js", "health.js", "updates.js");
 
 let port = null;        // соединение с приложением

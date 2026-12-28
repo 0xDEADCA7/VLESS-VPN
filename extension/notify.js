@@ -49,6 +49,11 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     const site = siteOf(sender.tab);
     if (site) chrome.storage.local.get("guard").then(({ guard = {} }) =>
       notify("prints", { key: guard[msg.kind] ? "say_print_fake" : "say_print_real", args: { site, kind: { key: "print_" + msg.kind } } }, site));
+  } else if (msg.cmd === "print" && msg.kind === "miner") {
+    const site = siteOf(sender.tab);
+    if (!site) return;
+    notify("miner", { key: "say_miner", args: { site } }, site);
+    count({ name: "miner" });
   } else if (msg.cmd === "testNotice") {
     showNotice("test", "notice_test", "say_test").then(() => reply({ ok: true }), (e) => reply({ error: describe(e) }));
     return true;

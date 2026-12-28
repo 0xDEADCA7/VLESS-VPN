@@ -1,4 +1,4 @@
-// Вкладка «Безопасность». storage.local.guard = { ports, webrtc, links, cookies, canvas, gpu, audio, timezone }.
+// Вкладка «Безопасность». storage.local.guard = { ports, miner, webrtc, links, shorts, loggers, cookies, canvas, gpu, audio, timezone }.
 // Сеть защищают правила и настройки браузера, отпечатки подменяют скрипты из папки guards.
 const GUARDS = ["canvas", "gpu", "audio"];
 
@@ -35,10 +35,12 @@ async function applyGuards() {
     allFrames: true, matchOriginAsFallback: true, runAt: "document_start", world: "MAIN",
   };
   const watch = notices.prints ?? NOTICES.prints; // сообщать о снятии отпечатков
-  // Один набор, а не по скрипту на защиту: так сохраняется порядок, watch.js должен быть последним.
-  const js = [...GUARDS.filter((name) => guard[name]), ...(watch ? ["watch"] : [])].map((name) => `guards/${name}.js`);
+  const reports = [...(guard.miner ? ["miner"] : []), ...(watch ? ["watch"] : [])];
+  // Один набор, а не по скрипту на защиту: так сохраняется порядок, watch.js и ready.js должны быть в конце.
+  const js = [...GUARDS.filter((name) => guard[name]), ...reports, ...(reports.length ? ["ready"] : [])].map((name) => `guards/${name}.js`);
   const scripts = js.length ? [{ ...common, id: "prints", js, matches: ["<all_urls>"] }] : [];
-  if (watch) scripts.push({ ...common, id: "relay", js: ["guards/relay.js"], matches: ["<all_urls>"], world: "ISOLATED" });
+  if (reports.length) scripts.push({ ...common, id: "relay", js: ["guards/relay.js"], matches: ["<all_urls>"], world: "ISOLATED" });
+  if (guard.loggers) scripts.push({ ...common, id: "pixels", js: ["guards/pixels.js"], matches: ["<all_urls>"], world: "ISOLATED" });
   // Часовой пояс меняется только там, где сайт видит адрес сервера.
   const country = Object.keys(vlessZones).indexOf(servers.find((s) => s.id === selected)?.country);
   const matches = mode === "list" ? parseSites(sites).map(sitePattern) : ["<all_urls>"];
@@ -58,9 +60,15 @@ async function applyGuards() {
 let guardQueue = Promise.resolve();
 const syncGuards = () => (guardQueue = guardQueue.then(applyGuards, applyGuards));
 
-async function applyNetwork({ ports, links, cookies, webrtc }) {
+async function applyNetwork({ ports, links, shorts, loggers, cookies, webrtc }) {
   await applyPorts(ports);
   await applyLinks(links);
+  await applyShorts(!!shorts);
+  await applyLoggers(!!loggers);
+  if (!loggers) { // замеченные картинки храним, только пока защита включена
+    await chrome.storage.local.remove("pixels");
+    await applyPixels([]);
+  }
   await applyCookies(!!cookies);
   await applyWebRtc(!!webrtc);
 }

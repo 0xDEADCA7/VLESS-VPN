@@ -1,13 +1,14 @@
 {
   "manifest_version": 3,
   "name": "VLESS VPN",
-  "version": "0.14.1",
+  "version": "0.15.0",
   "description": "Направляет трафик браузера через локальное ядро Xray (VLESS, Trojan, Hysteria 2, Shadowsocks, SOCKS5 и HTTP-прокси) и блокирует рекламу.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAr9YOb46SOj2Sn+yzsSDErdExbZYJYxrsF0Sh7pwYVVVeSeqnGc/5bheg2poXfAtTVbHCOGEWIQ9fmaa28CxgmUoYtmLsiAERVhHCyLzq7B5I4v8qIIVnNnW40IafITelOdI6HzwAy7cFSEEXNPRmGWa2JIUhKPm8yGt3UYkEir9Igl1DCkRQ7jqXkSJI+ADla9rg5p/UK5GuAa0vFIauyjFnP+y65SHQxYT7CRgAx2bF4EBk4mbG64OSvRqpaidMkVUnvIGGdpHaPiwU+3uIvmVYXxYqW0yC5DxVuSDT+/TbKD8SVP15ESt53hdw+BU9sY+fsiERbC63agLEVnMaLwIDAQAB",
   "minimum_chrome_version": "123",
   "permissions": ["proxy", "nativeMessaging", "storage", "privacy", "webRequest", "webRequestAuthProvider", "declarativeNetRequest", "declarativeNetRequestFeedback", "alarms", "scripting", "contentSettings", "notifications"],
   "host_permissions": ["<all_urls>"],
   "background": { "service_worker": "background.js" },
+  "web_accessible_resources": [{ "resources": ["away.html"], "matches": ["<all_urls>"], "use_dynamic_url": true }],
   "icons": { "128": "icon.png" },
   "action": { "default_popup": "popup.html", "default_title": "VLESS VPN" }
 }

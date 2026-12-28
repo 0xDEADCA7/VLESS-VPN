@@ -1,6 +1,6 @@
 // События, о которых можно сообщать, и включены ли они сразу после установки.
 // Выбор пользователя: storage.local.notices = { имя: true или false }.
-const NOTICES = { down: true, up: false, prints: true, ports: true, danger: true, update: true };
+const NOTICES = { down: true, up: false, prints: true, ports: true, miner: true, loggers: true, danger: true, update: true };
 
 // «0.13.10» новее, чем «0.13.9».
 function isNewer(version, than) {

@@ -114,7 +114,7 @@ def firefox_extension():
     chrome_only = ("webRequestAuthProvider", "declarativeNetRequest", "declarativeNetRequestFeedback", "contentSettings")
     manifest["permissions"] = [p for p in manifest["permissions"] if p not in chrome_only] + ["webRequestBlocking"]
     manifest["background"] = {"scripts": ["background.js"]}
-    manifest["web_accessible_resources"] = [{"resources": ["blocked.html"], "matches": ["<all_urls>"]}]  # иначе на неё не перенаправить
+    manifest["web_accessible_resources"] = [{"resources": ["blocked.html", "away.html"], "matches": ["<all_urls>"]}]  # иначе на неё не перенаправить
     manifest["browser_specific_settings"] = {"gecko": {
         "id": (ROOT / "firefox_id.txt").read_text().strip(), "strict_min_version": "128.0",
         "data_collection_permissions": {"required": ["none"]}}}

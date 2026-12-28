@@ -137,6 +137,7 @@ try:
 
     build(work / "check.html")
     page.go((work / "check.html").as_uri(), 0.5)
+    wait(page, "!!window.result", 10)
     for line in page.js("window.result").splitlines():
         check("имитация: " + line[5:], line.startswith("ok"))
 

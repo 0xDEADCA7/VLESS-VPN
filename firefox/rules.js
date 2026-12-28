@@ -4,12 +4,19 @@ const lists = {};        // имя списка -> Set доменов, хран�
 let allowedSites = [];
 let stopPorts = false;
 let cleanLinks = false;
+let warnShorts = false;
+let stopLoggers = false;
+let pixels = new Set();
+let anyway = null; // { tabId, host, until }: ссылку решили открыть как есть
 
 let rulesLoaded = false;
-const rulesReady = chrome.storage.local.get(["blocker", "guard", ...Object.keys(LISTS).map((name) => "domains_" + name)]).then((saved) => {
+const rulesReady = chrome.storage.local.get(["blocker", "guard", "pixels", ...Object.keys(LISTS).map((name) => "domains_" + name)]).then((saved) => {
   allowedSites = saved.blocker?.allowed ?? [];
   stopPorts = !!saved.guard?.ports;
   cleanLinks = !!saved.guard?.links;
+  warnShorts = !!saved.guard?.shorts;
+  stopLoggers = !!saved.guard?.loggers;
+  pixels = new Set(saved.pixels);
   for (const name of Object.keys(LISTS)) lists[name] ??= new Set(saved["domains_" + name]?.split("\n"));
 }).finally(() => { rulesLoaded = true; });
 
@@ -32,6 +39,20 @@ function judge(request) {
   if (allowedSites.some((site) => pageHost === site || pageHost.endsWith("." + site))) return {};
 
   const host = hostOf(url);
+  const own = !!from && sameSite(hostOf(from), host);
+  if (type === "main_frame") {
+    const agreed = anyway?.tabId === tabId && anyway.host === host && Date.now() < anyway.until;
+    if (!agreed && !own && new URL(url).pathname.length > 1 && (stopLoggers && isLogger(url) || warnShorts && isShort(url))) {
+      return { redirectUrl: chrome.runtime.getURL("away.html") + "#" + encodeURIComponent(url) };
+    }
+  } else if (stopLoggers) {
+    const name = isLogger(url) || !own && isShort(url) && ["image", "imageset", "media", "object", "sub_frame", "ping", "beacon"].includes(type) ? "loggers"
+      : !own && ["image", "imageset"].includes(type) && (pixels.has(url.split(/[?#]/)[0]) || PIXEL_URLS.some((pattern) => new RegExp(pattern, "i").test(url))) ? "pixels" : "";
+    if (name) {
+      countOnce(name, url, tabId);
+      return { cancel: true };
+    }
+  }
   for (const [name, { pages }] of Object.entries(LISTS)) {
     if ((type !== "main_frame" || pages) && listed(lists[name], host)) {
       countOnce(name, url, tabId);
@@ -79,6 +100,14 @@ async function setRules(name, domains) {
 async function applyAllowed(allowed) { allowedSites = allowed; }
 async function applyPorts(on) { stopPorts = !!on; }
 async function applyLinks(on) { cleanLinks = !!on; }
+async function applyShorts(on) { warnShorts = on; }
+async function applyLoggers(on) { stopLoggers = on; }
+async function applyPixels(urls) { pixels = new Set(urls); }
+async function isDanger(url) { return listed(lists.danger, hostOf(url)); }
+async function openAnyway(url, tabId) {
+  anyway = { tabId, host: hostOf(url), until: Date.now() + 5000 };
+  await chrome.tabs.update(tabId, { url });
+}
 
 // Сторонние cookie. Исключений для отдельных сайтов у этой настройки Firefox нет.
 async function applyCookies(wanted) {

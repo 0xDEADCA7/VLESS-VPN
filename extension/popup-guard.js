@@ -1,7 +1,7 @@
 // Вкладка «Безопасность» и список исключений, общий с вкладкой «Блокировка».
 (() => {
-  const PRINTS = ["timezone", "canvas", "gpu", "audio"]; // действуют после обновления страницы
-  const NAMES = ["ports", "webrtc", "links", "cookies", ...PRINTS];
+  const ON_PAGE = ["miner", "timezone", "canvas", "gpu", "audio"]; // действуют после обновления страницы
+  const NAMES = ["ports", "webrtc", "links", "shorts", "loggers", "cookies", ...ON_PAGE];
   let allowed = [];
   let working = false;
 
@@ -18,6 +18,12 @@
     if (!working) for (const name of NAMES) $("guard-" + name).checked = !!guard[name];
     const stopped = weekTotal(stats, "ports");
     $("ports-info").textContent = stopped ? t("ports_stopped", { n: number(stopped) }) : t("ports_hint");
+
+    const mined = weekTotal(stats, "miner");
+    $("miner-info").textContent = mined ? t("miner_stopped", { n: number(mined) }) : t("miner_hint");
+
+    const loggers = weekTotal(stats, "loggers");
+    $("loggers-info").textContent = loggers ? t("loggers_stopped", { n: number(loggers) }) : t("loggers_hint");
 
     const zone = vlessZones[servers.find((s) => s.id === selected)?.country];
     $("timezone-info").textContent = !enabled ? t("timezone_hint") : zone ? t("timezone_now", { zone }) : t("timezone_unknown");
@@ -37,7 +43,7 @@
     for (const el of controls) el.disabled = false;
     working = false;
     await render();
-    if (done && PRINTS.some((name) => name in values)) toast(t("guard_reload"));
+    if (done && ON_PAGE.some((name) => name in values)) toast(t("guard_reload"));
   }
 
   for (const name of NAMES) {

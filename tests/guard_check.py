@@ -145,13 +145,13 @@ try:
                source="if (chrome.tabs) { chrome.tabs.query = async () => [{ id: 1, url: 'http://www.news.test/' }]; chrome.tabs.reload = () => { globalThis.reloaded = true } }")
     popup.go(POPUP)
     popup.js("document.getElementById('tab-security').click()")
-    guards = "chrome.storage.local.get('guard').then(s => ['ports', 'webrtc', 'links', 'cookies', 'timezone', 'canvas', 'gpu', 'audio'].map(n => +!!s.guard[n]).join(''))"
-    boxes = "['ports', 'webrtc', 'links', 'cookies', 'timezone', 'canvas', 'gpu', 'audio'].map(n => +document.getElementById('guard-' + n).checked).join('')"
+    guards = "chrome.storage.local.get('guard').then(s => ['ports', 'miner', 'webrtc', 'links', 'shorts', 'loggers', 'cookies', 'timezone', 'canvas', 'gpu', 'audio'].map(n => +!!s.guard[n]).join(''))"
+    boxes = "['ports', 'miner', 'webrtc', 'links', 'shorts', 'loggers', 'cookies', 'timezone', 'canvas', 'gpu', 'audio'].map(n => +document.getElementById('guard-' + n).checked).join('')"
     def press(code):
         popup.js(code); time.sleep(0.5)
         return popup.js(guards), popup.js(boxes)
-    check("«Включить всё» и «Выключить всё»", press("document.getElementById('guard-all').click()") == ("11111111",) * 2 and press("document.getElementById('guard-all').click()") == ("00000000",) * 2)
-    check("переключатель включает одну защиту", press("document.getElementById('guard-canvas').click()") == ("00000100",) * 2 and prints()[0]["gpu"] == real["gpu"])
+    check("«Включить всё» и «Выключить всё»", press("document.getElementById('guard-all').click()") == ("11111111111",) * 2 and press("document.getElementById('guard-all').click()") == ("00000000000",) * 2)
+    check("переключатель включает одну защиту", press("document.getElementById('guard-canvas').click()") == ("00000000100",) * 2 and prints()[0]["gpu"] == real["gpu"])
     names = "[...document.querySelectorAll('#allowed-list span')].map(e => e.textContent).join()"
     def add(text):
         popup.js(f"document.getElementById('allowed-input').value = '{text}'; document.querySelector('#allowed-form button').click()"); time.sleep(0.4)
